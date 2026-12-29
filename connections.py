@@ -48,7 +48,23 @@ class Connections:
         self.meter.set_text(text)
         self.meter.set_tooltip_text(detail)
         if self.meter_dialog:
+            def updated(kind):
+                record=info(kind)
+                return time.strftime('%d %b %Y  %H:%M',time.localtime(record[2])) if record else 'Unavailable'
             self.meter_dialog.set_text(detail)
+            self.subscription.set_text(usage.subscription(time.time()) if ref.startswith('xc:') else 'Account details unavailable for M3U')
+            self.updates.set_text('Playlist   '+updated('channels')+'     ·     Guide   '+updated('guide'))
+
+    def expiry_notice(self,ref,usage):
+        if not self.prefs['expiry_alerts']:return
+        now=time.time()
+        threshold=usage.reminder(now)
+        if not threshold:return
+        key='expiry/'+ref
+        previous=self.read(key,[])
+        if previous and previous[0]==usage.expires and previous[1]<=threshold:return
+        self.write(key,[usage.expires,threshold])
+        self.announce('Relay IPTV subscription',usage.subscription(now))
 
     def monitor(self):
         ref = self.account
@@ -70,6 +86,7 @@ class Connections:
                 self.readings[ref] = time.time()
                 if ref == self.account:
                     self.paint_meter()
+                    self.expiry_notice(ref,usage)
             if callback:
                 callback(usage)
 
@@ -114,12 +131,16 @@ class Connections:
         ref = self.account
         policy = self.policy(ref)
         xc = ref.startswith('xc:')
-        d, panel = self.dialog('Providers', 520)
+        d, panel = self.dialog('Providers', 555)
+        self.subscription=label('','channel')
+        self.updates=label('','muted')
+        alerts=Gtk.Switch(active=self.prefs['expiry_alerts'],sensitive=xc)
         self.meter_dialog = label('', 'live', True)
         refresh = button('Check now', self.monitor)
         refresh.set_sensitive(xc)
         add(panel, label('XTREAM CODES' if xc else 'LOCAL PLAYER', 'cap'),
-            self.meter_dialog, refresh)
+            self.subscription,self.meter_dialog,self.updates,refresh,
+            add(box(False,12),label('Expiry reminders at 30, 14, 7 and 1 days','',True),alerts))
         limit = Gtk.SpinButton.new_with_range(1, 999, 1)
         limit.set_value(policy['limit'])
         limit.set_sensitive(xc)
@@ -133,6 +154,9 @@ class Connections:
             label('Counts include other devices and may be delayed.', 'muted'))
 
         def save():
+            self.prefs['expiry_alerts']=alerts.get_active()
+            self.write('options',self.prefs)
+            self.expiry_notice(ref,self.samples.get(ref,Usage()))
             self.write('policy/' + ref, dict(limit=limit.get_value_as_int(),
                                               delay=delay.get_value_as_int(),
                                               strict=strict.get_active()))

@@ -52,3 +52,7 @@ entry.quick-name.invalid {border-color:#ef8a87;}
 row.picked {background:#373055;border-left:3px solid #9685ff;}
 scrollbar.vertical {min-width:12px;}
 scrollbar.vertical slider {min-width:8px;min-height:28px;}
+.hud.information {padding:18px;background:rgba(13,16,25,0.97);}
+.information .live {font-size:11px;letter-spacing:1px;font-weight:700;}
+.information .channel {font-size:13px;font-feature-settings:"tnum";}
+.hud.mini {padding:6px;}

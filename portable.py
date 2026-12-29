@@ -15,7 +15,9 @@ TABLES = dict(fav=1, hidden=1, collections=1, members=2, aliases=2, labels=2,
 EXTRA = dict(alternatives=3,matches=3,filters=2)
 RANGES = {'threshold':(1,4),'font':(11,20),'interval':(30,120),'logo_size':(18,64),'row_height':(36,100),'buffer':(1,60), 'stall':(5,90), 'hours':(0,168), 'volume':(0,100),
           'sidebar_width':(100,20000)}
-FLAGS = {'measure','confirm_hide','failover','logos','muted','recover','hardware','remember','autoplay'}
+from tuning import LIMITS
+RANGES.update(LIMITS)
+FLAGS = {'expiry_alerts','adaptive','confirm_stop','measure','confirm_hide','failover','logos','muted','recover','hardware','remember','autoplay'}
 
 
 @contextlib.contextmanager

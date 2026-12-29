@@ -140,6 +140,7 @@ class Station:
         if self.prefs['measure']:
             insights.sample(self.state,key,int(event=='playing'),int(event=='stalled'),int(event=='failure'),rate)
         if event!='failure':return False
+        self.event('Stream interrupted')
         self.breaks=[t for t in self.breaks if time.monotonic()-t<300]+[time.monotonic()]
         if len(self.breaks)<self.prefs['threshold'] or not self.prefs['failover']:return False
         for (alt,) in self.state.execute('select alt from alternatives where k=? order by priority',(self.primary,)):

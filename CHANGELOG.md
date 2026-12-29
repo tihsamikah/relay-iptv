@@ -1,5 +1,14 @@
 # Relay IPTV changelog
 
+## 0.6.0
+
+- Added resizable picture-in-picture with Plasma keep-above support and session continuity.
+- Added playback profiles, adaptive buffering and track selection.
+- Expanded stream information with more padding, audio details and live performance.
+- Prevented accidental restarts and added deliberate restart, switch delay, Stop confirmation, group recall and full-screen recent channels.
+- Added subscription status, update timestamps and optional expiry reminders.
+- Added local diagnostics with history graphs and private report export.
+
 ## 0.5.0
 
 - Added approved alternative streams with priority ordering, configurable switching thresholds and provider checks.

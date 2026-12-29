@@ -1,14 +1,23 @@
-# Relay IPTV v0.5.0
+# Relay IPTV v0.6.0
 
-Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG-TS channels in the main window. It uses libmpv for rendering, FFmpeg for timestamp correction and curl for the stream connection. It selects the first video and audio tracks. HLS playlists, DRM, catch-up and on-demand libraries are outside this version’s playback support.
+Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG-TS channels in the main window. It uses libmpv for rendering, FFmpeg for timestamp correction and curl for the stream connection. It uses the first video track and passes through compatible audio and subtitle tracks. HLS playlists, DRM, catch-up and on-demand libraries are outside this version’s playback support.
 
-## New in v0.5
+## New in v0.6
+
+- Press **P** or use **▣** while watching. Resize the small window as usual. Double-click the video, press **P** or click **Return** to restore the previous view. The same video surface and stream stay open. On Plasma 6, Relay uses qdbus6 and a temporary KWin script scoped to its process and window title to keep the player above other windows. If unavailable, use your window manager’s Keep Above command.
+- Open the playback gear beside **Info** or **Settings → Playback profiles and tracks**. Balanced starts at 10 seconds, Maximum stability at 30 seconds with adaptive buffering, and Low latency at 2 seconds. Change a value for Custom. Adaptive buffering raises the target by five seconds per sustained stall up to 60 seconds, resetting on a new channel. Buffer targets apply on load and rebuffer. Decoder, deinterlacing, video sync, aspect and audio delay can be changed during playback. Audio and subtitle choices appear for compatible tracks in the current stream and reset on reload.
+- **I** opens the expanded video, audio and performance panel. Frame totals estimate rendered frame updates plus MPV output drops for the current connection. The percentage uses that total. Live health follows playback state and flags less than two seconds of available buffer.
+- Selecting the active stream again preserves playback and pause. Use **R** or **↻** beside Stop to deliberately restart. The adjustable 200 ms switch delay combines rapid requests before the provider release delay starts. Enable Stop confirmation in Playback. **↶** recalls the last watched channel in a group when session memory is enabled. Use **Recent** in full screen to browse the last 16 channels.
+- **Settings → Providers** shows subscription information when Xtream supplies it, including expiry in local time, remaining days rounded up and library update times. Optional reminders run while Relay is open. Only the closest applicable threshold is sent, once per expiry date and threshold.
+- **Settings → Diagnostics** shows tool versions, GPU and driver when detected, MPV backends, actual decoder, recent errors and the last 180 playback samples in memory. Backend listings indicate MPV support. Check the current decoder while playing to see which backend is in use. Export saves a private JSON report with version numbers, numeric samples and predefined error categories. No channel names, account details or URLs are included.
+
+## Features from v0.5
 
 ### Alternative streams and health
 
 Right-click a channel and choose **Alternative streams**. Add a suggestion or search for another channel, arrange the list with the arrows, then choose **Save order**. An empty list disables switching for that channel. Name matching removes common resolution markers. When at least 60 samples are available, suggestions with measurements are ordered by playing time relative to total samples and interruptions. Only the saved order controls playback.
 
-Under **Settings → Failover, health & appearance**, choose the number of interruptions in five minutes required to switch (default two). An interruption means the freeze timeout or disconnection threshold was reached. Short buffering events alone do not switch channels. Keep reconnects enabled for thresholds above one. Relay closes the current stream first, honours the release delay and checks account usage before each attempt. A full account blocks playback. Each saved alternative is tried at most once per tuning session. Selecting a channel manually starts a new session.
+Under **Settings → Failover, health & appearance**, choose the number of interruptions in five minutes required to switch (default two). An interruption means the freeze timeout or disconnection threshold was reached. Short buffering events alone do not switch channels. Keep reconnects enabled for thresholds above one. Relay closes the current stream first, honours the release delay and checks account usage before each attempt. A full account blocks playback. Each saved alternative is tried at most once per tuning session. Manually selecting a different channel starts a new session.
 
 **Channel health** uses only playback sessions. Playing percentage is the fraction of roughly one-second samples in which the video clock advanced. Paused time, initial buffering and retry delays are excluded. Interruptions are counted separately and can include failed starts. Bitrate is averaged from available FFmpeg samples. This is a local viewing record, not a measurement of provider uptime. Turn off collection in Settings. Health history and reminders stay on this machine.
 
@@ -50,6 +59,8 @@ Move the pointer to show the controls. They and the cursor hide after 3.5 second
 
 | Shortcut | Action |
 | --- | --- |
+| P | Toggle picture-in-picture |
+| R | Restart the current stream |
 | I | Toggle live stream information |
 | ↑ / ↓ | Next / previous channel in the current results, including across pages |
 | ← / → | Lower / raise volume by five points |
@@ -80,7 +91,7 @@ Open **Sources → Xtream Codes**. Enter the provider base URL including the sch
 
 Refresh reloads both saved sources. Automatic updates check the active Xtream account and its matching guide while Relay is running, including at startup. The interval defaults to 24 hours. Set it to 0 to disable. With automatic updates enabled, Relay requests missing Xtream channel and guide metadata on upgrade. Local M3U users should refresh once. Logo caching uses only pages you browse, keeps scaled images for a week and periodically trims to 3,000 files. Missing images show initials. Disable downloads in Settings.
 
-Settings also controls hardware decoding, initial buffer (10 seconds) and freeze timeout (15 seconds). A stalled playback clock or disconnected stream triggers up to three reconnects with increasing delays. Intentional pauses suspend detection. A minute of healthy playback resets the retry count. Select the channel again to retry manually.
+Settings also controls hardware decoding, initial buffer (10 seconds) and freeze timeout (15 seconds). A stalled playback clock or disconnected stream triggers up to three reconnects with increasing delays. Intentional pauses suspend detection. A minute of healthy playback resets the retry count. Use R to restart manually, or select the channel again after a terminal failure.
 
 ## Privacy and installation
 

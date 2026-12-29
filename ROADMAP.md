@@ -1,3 +1,14 @@
+# Relay IPTV 0.6 checklist
+
+- [x] Single-session picture-in-picture.
+- [x] Playback profiles, decoding, sync, tracks and buffering controls.
+- [x] Group recall, recent channels, restart and switch controls.
+- [x] Subscription dashboard and expiry reminders.
+- [x] Diagnostics and private export.
+
+- [x] Ignore repeat clicks on the same stream while connecting, playing, buffering, paused or recovering. Compare stream IDs before resetting playback or requesting another connection. Preserve the buffer, pause state and failover order. Allow a new attempt after Stop or a terminal failure, and allow distinct streams with identical names.
+- [x] Give Stream Information 16–20 px of internal padding on all sides, a slightly wider panel and more space under the heading. Check both windowed and full-screen playback.
+
 # Relay IPTV 0.5 checklist
 
 - [x] Approved alternative streams with one-connection safeguards.

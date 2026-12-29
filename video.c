@@ -42,7 +42,7 @@ bad:
 int video_pending(Video *v) {
     return atomic_exchange(&v->pending,0);
 }
-void video_render(Video *v) {
+int video_render(Video *v) {
     GLint vp[4],fbo;
     glGetIntegerv(GL_VIEWPORT,vp);
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&fbo);
@@ -50,10 +50,11 @@ void video_render(Video *v) {
     int flip=1,block=0;
     mpv_render_param p[]={{MPV_RENDER_PARAM_OPENGL_FBO,&out},{MPV_RENDER_PARAM_FLIP_Y,&flip},
                           {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME,&block},{0}};
-    mpv_render_context_update(v->rc);
+    uint64_t updates=mpv_render_context_update(v->rc);
     mpv_render_context_render(v->rc,p);
     glBindFramebuffer(GL_FRAMEBUFFER,fbo);
     glViewport(vp[0],vp[1],vp[2],vp[3]);
+    return !!(updates & MPV_RENDER_UPDATE_FRAME);
 }
 void video_set(Video *v,const char *key,const char *value){
     mpv_set_property_string(v->m,key,value);

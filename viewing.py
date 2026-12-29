@@ -19,6 +19,7 @@ class Viewing:
         self.zap_target=None
         self.screen=style(Gtk.Overlay(hexpand=True,vexpand=True),'screen')
         self.screen.set_child(self.player.area)
+        self.init_studio()
         self.hud=style(box(True,8,16),'hud')
         self.hud.set_valign(Gtk.Align.END)
         self.hud.set_margin_bottom(22)
@@ -31,28 +32,38 @@ class Viewing:
         self.hud_sound=button('',self.toggle_mute)
         self.hud_pause=button('Pause',self.pause)
         self.hud_star=button('☆',self.save_playing)
-        add(self.hud,add(box(False,10),self.hud_name,self.hud_time),
+        self.cards=box(False,8)
+        self.rail=Gtk.ScrolledWindow(min_content_height=64,vscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.rail.set_child(self.cards);self.rail.set_visible(False)
+        add(self.hud,self.rail,add(box(False,10),self.hud_name,self.hud_time),
             self.hud_show,self.hud_progress,
             add(box(False,6),button('‹',lambda:self.step(-1),'','Previous channel'),
                 button('›',lambda:self.step(1),'','Next channel'),
                 self.hud_pause,button('Last',self.last_channel),self.hud_star,
-                button('Favourites',self.quick_favourites),button('Guide',self.open_guide),
+                button('Recent',self.carousel),button('Favourites',self.quick_favourites),button('Guide',self.open_guide),
                 self.hud_status,button('−',lambda:self.adjust_volume(-5)),
                 self.hud_sound,button('+',lambda:self.adjust_volume(5)),
                 button('Info',self.toggle_stats),button('Exit',self.fullscreen)))
         self.hud.set_visible(False)
         self.screen.add_overlay(self.hud)
-        self.stats=style(box(True,7,15),'hud')
+        panel=box(True,6)
+        self.stats=style(Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+            propagate_natural_height=True,max_content_height=540),'hud','information')
+        self.stats.set_child(panel)
         self.stats.set_halign(Gtk.Align.END);self.stats.set_valign(Gtk.Align.START)
         self.stats.set_margin_top(14);self.stats.set_margin_end(14)
-        self.stats.set_size_request(270,-1)
-        self.stats.set_can_target(False)
-        self.stats.append(label('STREAM INFORMATION     /     I','cap'))
+        self.stats.set_size_request(322,-1)
+        heading=label('STREAM INFORMATION     /     I','cap')
+        heading.set_margin_bottom(6);panel.append(heading)
         self.metrics={}
-        for key in ('Playback','Resolution','Frame rate','Video','Audio','Bitrate','Decoder','Buffer','Dropped frames','Reconnects'):
-            value=label('—','channel',True);value.set_xalign(1)
-            self.metrics[key]=value
-            self.stats.append(add(box(False,8),label(key,'muted'),value))
+        for section,keys in [('VIDEO',('Resolution','Frame rate','Video','Decoder')),
+                             ('AUDIO',('Audio','Sample rate','Channels')),
+                             ('PERFORMANCE',('Playback','Health','Bitrate','Buffer','Frames','Dropped frames','Reconnects'))]:
+            title=label(section,'live');title.set_margin_top(5);panel.append(title)
+            for key in keys:
+                value=label('—','channel',True);value.set_xalign(1)
+                self.metrics[key]=value
+                panel.append(add(box(False,10),label(key,'muted'),value))
         self.screen.add_overlay(self.stats)
         self.stats.set_visible(False)
         self.hide_timer=None
@@ -65,6 +76,10 @@ class Viewing:
         self.screen.add_controller(motion)
         GLib.timeout_add_seconds(1,self.video_tick)
 
+    def resize_stats(self,*_):
+        self.stats.set_max_content_height(max(60,self.screen.get_height()-72))
+        self.stats.set_size_request(min(322,max(160,self.screen.get_width()-36)),-1)
+
     def motion(self,ctl,x,y):
         if self.pointer!=(x,y):
             self.pointer=(x,y)
@@ -72,11 +87,11 @@ class Viewing:
 
     def video_tick(self):
         if self.playing:
-            if self.stats.get_visible():self.measure()
+            self.measure(True)
             if self.full and self.hud.get_visible():self.update_hud()
         return True
 
-    def measure(self):
+    def measure(self,sample=False):
         p=self.player
         video,audio=p.get('video-bitrate'),p.get('audio-bitrate')
         bitrate=video+max(0,audio) if video>0 else (p.pipe.bitrate if p.pipe else -1)
@@ -93,29 +108,45 @@ class Viewing:
         elif p.pipe:
             if time.monotonic()-p.last_move>2:state='Buffering'
             elif p.previous is not None:state='Playing'
-        values=[state,f'{int(width)} × {int(height)}' if min(width,height)>0 else '—',
-                fmt(rate,' fps',2),p.text('video-format') or '—',p.text('audio-codec-name') or '—',
+        dropped=p.get('frame-drop-count')
+        frames=p.frames+max(0,dropped)
+        drop=fmt(dropped)
+        if frames and dropped>=0:drop+=f'  ({100*dropped/frames:.2f}%)'
+        health=('Stable' if buffer>=2 else 'Low buffer' if buffer>=0 else 'Live') if state=='Playing' else state
+        if sample:
+            self.history.append((round(max(0,buffer),2),round(max(0,bitrate)/1e6,3),int(max(0,dropped))))
+        if not self.stats.get_visible():return
+        self.resize_stats()
+        values=[f'{int(width)} × {int(height)}' if min(width,height)>0 else '—',
+                fmt(rate,' fps',2),p.text('video-format') or '—',decoder or '—',
+                p.text('audio-codec-name') or '—',fmt(p.get('audio-params/samplerate'),' Hz'),
+                p.text('audio-params/channels') or '—',state,health,
                 fmt(bitrate/1e6,' Mb/s',2) if bitrate>0 else '—',
-                decoder or '—',fmt(buffer,' s',1) if buffer<3600 else '—',
-                fmt(p.get('frame-drop-count')),str(getattr(p,'reconnections',0))]
+                fmt(buffer,' s',1) if buffer<3600 else '—',fmt(frames),drop,str(getattr(p,'reconnections',0))]
         for w,v in zip(self.metrics.values(),values):w.set_text(v)
 
     def toggle_stats(self):
         if not self.playing:return
         self.stats.set_visible(not self.stats.get_visible())
-        if self.stats.get_visible():self.measure()
+        self.measure(True)
 
     def reveal(self):
         if self.hide_timer:
             GLib.source_remove(self.hide_timer);self.hide_timer=None
         self.screen.set_cursor_from_name('default')
         self.hud.set_visible(self.full)
-        if not self.full:
+        if not self.full:self.rail.set_visible(False)
+        self.small.set_visible(self.mini)
+        if self.mini:
+            self.mini_pause.set_label('Play' if self.player.paused else 'Pause')
+            self.mini_sound.set_label('Unmute' if self.prefs['muted'] else 'Mute')
+        if not self.full and not self.mini:
             self.pointer=None;return
         self.update_hud()
         def hide():
             self.hide_timer=None
-            if self.full:
+            if self.full or self.mini:
+                self.small.set_visible(False);self.rail.set_visible(False)
                 self.hud.set_visible(False)
                 self.screen.set_cursor_from_name('none')
                 self.player.area.grab_focus()
@@ -161,6 +192,7 @@ class Viewing:
         self.reveal()
 
     def open_guide(self):
+        if self.mini:self.picture()
         if self.full:self.fullscreen()
         if not self.guide:self.toggle_guide()
         else:self.shift(0)
@@ -214,7 +246,7 @@ class Viewing:
 
     def viewing_key(self,key,state):
         if state&(Gdk.ModifierType.CONTROL_MASK|Gdk.ModifierType.ALT_MASK):return False
-        actions={Gdk.KEY_i:self.toggle_stats,Gdk.KEY_g:self.open_guide,Gdk.KEY_l:self.last_channel}
+        actions={Gdk.KEY_p:self.picture,Gdk.KEY_r:self.restart,Gdk.KEY_i:self.toggle_stats,Gdk.KEY_g:self.open_guide,Gdk.KEY_l:self.last_channel}
         if self.full or self.player.area.has_focus():
             actions.update({Gdk.KEY_Up:lambda:self.step(1),Gdk.KEY_Down:lambda:self.step(-1),
                             Gdk.KEY_Left:lambda:self.adjust_volume(-5),Gdk.KEY_Right:lambda:self.adjust_volume(5)})

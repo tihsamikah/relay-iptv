@@ -1,7 +1,8 @@
 import json
+from tuning import DEFAULTS
 from widgets import *
 
-defaults=dict(recover=True,stall=15,buffer=10,hours=24,hardware=True,logos=True,
+defaults=DEFAULTS|dict(recover=True,stall=15,buffer=10,hours=24,hardware=True,logos=True,
               remember=True,autoplay=False,volume=75,muted=False,sidebar_width=240,failover=True,threshold=2,measure=True,interval=30,
               logo_size=36,row_height=52,font=14,confirm_hide=False)
 
@@ -61,10 +62,10 @@ class Preferences:
             add(p,button('Apply',apply,'primary'));child.present()
         panel.append(button('Failover, health & appearance',extra))
         panel.append(label('PLAYBACK','cap'))
-        option('hardware','Hardware decoding')
+        panel.append(button('Playback profiles and tracks',self.advanced))
         option('recover','Reconnect after a freeze or disconnect')
         option('stall','Freeze timeout in seconds',(5,90,1))
-        option('buffer','Initial buffer in seconds',(1,60,1))
+        panel.append(button('Diagnostics',self.diagnostics))
         panel.append(label('LIBRARY','cap'))
         option('hours','Xtream refresh interval in hours (0 disables)',(0,168,1))
         option('logos','Download and cache channel logos')
@@ -76,11 +77,9 @@ class Preferences:
                 self.prefs[key]=w.get_active() if isinstance(w,Gtk.Switch) else w.get_value_as_int()
             if not self.prefs['remember']:self.write('session',{})
             self.write('options',self.prefs)
-            self.player.set('hwdec','auto-safe' if self.prefs['hardware'] else 'no')
-            self.player.set('cache-pause-wait',self.prefs['buffer'])
             self.update(self.page,True);d.close();self.schedule()
         add(panel,label('Refresh runs while Relay is open and catches up on launch.','muted'),
-            label('Relay IPTV  0.5   ·   FFmpeg + libmpv','muted'),
+            label('Relay IPTV  0.6   ·   FFmpeg + libmpv','muted'),
             add(box(False,8),label('','',True),button('Cancel',d.close),button('Save changes',save,'primary')))
         d.present()
     def manage(self,row=None):

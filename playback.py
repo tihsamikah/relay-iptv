@@ -1,13 +1,14 @@
 """Embedded video and a bounded live-stream recovery loop."""
 import ctypes as ct
 import threading
+from tuning import playback_options
 import json, os, subprocess, time
 from pathlib import Path
 from gi.repository import Gtk,GLib
 
 bridge=ct.CDLL(str(Path(__file__).with_name('video.so')))
 P,S,I=ct.c_void_p,ct.c_char_p,ct.c_int
-for name,ret,args in [('text',None,[P,S,P,ct.c_size_t]),('create',P,[]),('pending',I,[P]),('render',None,[P]),
+for name,ret,args in [('text',None,[P,S,P,ct.c_size_t]),('create',P,[]),('pending',I,[P]),('render',I,[P]),
                       ('set',None,[P,S,S]),('get',ct.c_double,[P,S]),('load',I,[P,I]),
                       ('stop',None,[P]),('destroy',None,[P])]:
     fn=getattr(bridge,'video_'+name)
@@ -29,7 +30,7 @@ class Pipeline:
             net.stdin.write(('url = '+json.dumps(url,ensure_ascii=False)+'\n').encode())
             net.stdin.close()
             ff=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','quiet','-progress','pipe:2','-dts_delta_threshold','1',
-                '-protocol_whitelist','pipe','-i','pipe:0','-map','0:v:0','-map','0:a:0?',
+                '-protocol_whitelist','pipe','-i','pipe:0','-map','0:v:0','-map','0:a?','-map','0:s?',
                 '-c','copy','-f','mpegts','pipe:1'],stdin=net.stdout,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
             self.processes.append(ff)
             threading.Thread(target=self.measure,args=(ff.stderr,),daemon=True).start()
@@ -65,7 +66,7 @@ class Player:
         self.area.connect('render',self.render)
         self.area.add_tick_callback(self.frame)
         self.handle=None;self.url=None;self.pipe=None;self.paused=False
-        self.retries=0;self.wait_until=0;self.draws=0
+        self.retries=0;self.wait_until=0;self.draws=0;self.frames=0;self.target=prefs["buffer"]
         GLib.timeout_add(1000,self.tick)
     def realize(self,area):
         area.make_current()
@@ -82,7 +83,7 @@ class Player:
         return True
     def render(self,*_):
         if self.handle:
-            bridge.video_render(self.handle);self.draws+=1
+            self.frames+=bridge.video_render(self.handle);self.draws+=1
         return True
     def set(self,key,value):
         if self.handle:bridge.video_set(self.handle,key.encode(),str(value).encode())
@@ -94,7 +95,7 @@ class Player:
         bridge.video_text(self.handle,key.encode(),dest,len(dest))
         return dest.value.decode('utf-8','replace')
     def play(self,url,ref):
-        self.stop();self.url=url;self.ref=ref;self.retries=0;self.reconnections=0
+        self.stop();self.url=url;self.ref=ref;self.retries=0;self.reconnections=0;self.target=self.prefs["buffer"]
         if self.handle:self.start()
         elif self.area.get_realized():self.report('Could not initialise OpenGL video.')
     def start(self):
@@ -107,11 +108,17 @@ class Player:
                 self.stop()
                 self.report('Blocked  ·  '+reason)
         self.guard(self.ref,self.released.get(self.ref,0),valid,self.open_stream,blocked)
+    def configure(self,reset=True):
+        if reset:self.target=self.prefs['buffer']
+        self.set('cache-pause-wait',self.target)
+        for key,value in playback_options(self.prefs).items():self.set(key,value)
+
     def open_stream(self):
         self.set('mute','yes' if self.prefs['muted'] else 'no')
         self.set('pause','no');self.set('volume',self.prefs['volume'])
-        self.set('cache-pause-wait',self.prefs['buffer'])
-        self.set('hwdec','auto-safe' if self.prefs['hardware'] else 'no')
+        self.configure(False)
+        self.frames=0;self.raised=False
+        self.set('aid','auto');self.set('sid','auto')
         self.last_move=time.monotonic();self.previous=None;self.healthy=0
         self.report('Connecting…' if not self.retries else f'Reconnecting  ·  attempt {self.retries} of 3')
         try:
@@ -145,7 +152,7 @@ class Player:
         pos=self.get('video-pts')
         if pos<0:pos=self.get('time-pos')
         if pos>=0 and pos!=self.previous:
-            self.previous=pos;self.last_move=now;self.healthy+=1
+            self.raised=False;self.previous=pos;self.last_move=now;self.healthy+=1
             if self.healthy>=60:self.retries=0
             self.record('playing',self.pipe.bitrate)
             cache=self.get('demuxer-cache-duration')
@@ -155,7 +162,10 @@ class Player:
         else:
             self.healthy=0
             elapsed=now-self.last_move
-            limit=self.prefs['stall']+(self.prefs['buffer'] if self.previous is None else 0)
+            if elapsed>2 and self.previous is not None and self.prefs['adaptive'] and not self.raised:
+                self.target=min(60,self.target+5);self.raised=True
+                self.set('cache-pause-wait',self.target)
+            limit=self.prefs['stall']+(self.target if self.previous is None or self.text('paused-for-cache')=='yes' else 0)
             closed=self.pipe.processes[-1].poll() is not None
             if self.previous is not None:self.record('stalled')
             if elapsed>2:self.report('Buffering…')

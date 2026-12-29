@@ -244,15 +244,16 @@ class Organiser:
             files.set_sensitive(True);status.set_text(text)
         def recover(data):
             from preferences import defaults
+            from tuning import migrate
             self.snapshot()
             portable.restore(self.state,data)
             self.undo_actions.clear();self.update_undo()
-            self.prefs.clear();self.prefs.update(defaults|data['options'])
+            self.prefs.clear();self.prefs.update(defaults|migrate(data['options']))
             self.volume.set_value(self.prefs['volume']);self.update_speaker()
             self.top.set_position(self.prefs['sidebar_width'])
             self.filter.set_text('');self.gstart=0
             self.player.set('mute','yes' if self.prefs['muted'] else 'no')
-            self.player.set('hwdec','auto-safe' if self.prefs['hardware'] else 'no')
+            self.player.configure()
             self.read_groups();self.choose('All channels');self.paint_meter();self.appearance();self.count_visibility()
             self.intervals.set_selected((30,60,120).index(self.prefs['interval']))
             d.close();self.notice.set_text('Preferences restored. Previous settings saved in backups.')

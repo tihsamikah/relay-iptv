@@ -1,5 +1,7 @@
 """Xtream account counters and single-player connection policy."""
 import hashlib
+import math
+import time
 import json
 import urllib.request
 from dataclasses import dataclass
@@ -24,6 +26,25 @@ class Usage:
     active: int | None = None
     maximum: int | None = None
     denied: bool = False
+    status: str = 'Unknown'
+    expires: int | None = None
+
+    def days(self,now):
+        if not self.expires:return None
+        return max(0,math.ceil((self.expires-now)/86400))
+
+    def reminder(self,now):
+        days=self.days(now)
+        if not days or self.denied:return None
+        return next((n for n in (1,7,14,30) if days<=n),None)
+
+    def subscription(self,now):
+        if not self.expires:return self.status+'   ·   Expiry unavailable'
+        date=time.strftime('%d %b %Y',time.localtime(self.expires))
+        days=self.days(now)
+        if not days:return 'Expired   ·   '+date
+        return f'{self.status}   ·   Expires {date}   ·   {days} day{"s" if days!=1 else ""} left'
+
 
     @classmethod
     def parse(cls, payload):
@@ -31,7 +52,12 @@ class Usage:
         denied = str(info.get('auth')) == '0' or str(info.get('status')).lower() in {
             'disabled', 'banned', 'expired', 'inactive'
         }
-        return cls(counter(info.get('active_cons')), counter(info.get('max_connections')), denied)
+        status=str(info.get('status')).capitalize()
+        if status not in ('Active','Expired','Disabled','Inactive','Banned','Trial'):
+            status='Rejected' if denied else 'Unknown'
+        expires=counter(info.get('exp_date'))
+        if not expires or expires>253402300799:expires=None
+        return cls(counter(info.get('active_cons')), counter(info.get('max_connections')), denied,status,expires)
 
     def effective(self, limit):
         return min(limit, self.maximum) if self.maximum else limit
