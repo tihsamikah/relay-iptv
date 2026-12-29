@@ -121,6 +121,13 @@ The v0.9 migration handled 53,936 channels, 33,337 visible channels and 286,389 
 - [ ] Separate the timeshift slider, now and next text, programme progress bar and bottom controls. Give buttons consistent margins and spacing.
 - [ ] Check the overlay on ultrawide and smaller displays. Keep all information and controls readable and accessible.
 
+### Stream Information popup — live graphs
+
+- [ ] Show the three Diagnostics graphs beneath Performance in the Stream Information popup (I). Keep the existing video, audio and performance figures visible.
+- [ ] Match the Diagnostics colours, units and current values for buffer duration in seconds (teal), bitrate in Mb/s (purple) and cumulative dropped frames (orange).
+- [ ] Reuse the existing 180-sample history so the graphs show recent playback as soon as the popup opens and update live without extra polling or stream connections.
+- [ ] Check padding, label readability and graph sizing in windowed and full-screen playback, including smaller displays.
+
 ### Desktop consistency
 
 - [ ] Standardise margins, padding, icons, button sizes and scrollbar clearance. Review high-DPI scaling and ultrawide layouts.
