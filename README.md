@@ -1,9 +1,19 @@
-# Relay IPTV v0.2
+# Relay IPTV v0.3
 
 Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG-TS channels in the main window. It uses libmpv for rendering, FFmpeg for timestamp correction and curl for the stream connection. It selects the first video and audio tracks. HLS playlists, DRM, catch-up and on-demand libraries are outside this version’s playback support.
 
+## Provider connection limits
+
+**Settings → Providers** shows the latest Xtream account count and reported maximum. Relay checks every minute while open, before opening or recovering a stream, and on **Check now**. The sidebar displays usage against the effective limit. Each account defaults to one stream. A lower positive provider maximum takes precedence.
+
+When switching, Relay closes its old connection, waits two seconds by default, then checks availability. If the provider still counts a recently closed connection, Relay checks again after two seconds. A full account blocks playback. Stop playback on the other device and select the channel again. Relay cannot reserve a slot or guarantee that a provider's count reflects simultaneous changes on another device.
+
+**Block when usage is unknown** is enabled by default. Turning it off allows attempts when counts cannot be read. Explicit account rejection still blocks playback. M3U playlists have no account counter. Relay keeps one local stream open at a time for all sources.
+
 ## Watch and browse
 
+- Drag the divider at the right edge of the groups panel to resize it. Double-click the divider to reset to 240 pixels. The chosen width is saved between sessions.
+- Click the speaker or press **M** to toggle mute, including in full screen. Muting preserves the volume setting across channels and restarts. The shortcut is inactive while typing in a search field.
 - Select a channel to play. Drag the divider to resize video. **Space** pauses, **F** or double-click toggles full screen, and **Esc** exits full screen. Stop returns to the library. Use **☰** to show groups during playback.
 - **Ctrl+F** searches the selected group. Choose **All channels** for a library-wide search. Use the star for favourites and **+** to create a custom group or assign a channel to several groups.
 - **Manage → Provider groups** lets you filter and hide groups in bulk. Unticked groups disappear from the sidebar and All channels. Saved lists, favourites and history stay accessible. Removing a custom group leaves provider channels intact. Saved channel associations follow exact stream URLs.
@@ -30,4 +40,4 @@ Run ./install.sh to rebuild the native video bridge and update the per-user laun
 
 Start with `./build.sh` and run `./relay.py` from the repository root. Run `python -m unittest discover -s tests` for offline library tests. Use synthetic fixtures for testing. Keep account details, provider exports, logs and screenshots out of Git.
 
-See the [changelog](CHANGELOG.md) and [v0.3 roadmap](ROADMAP.md).
+See the [changelog](CHANGELOG.md) and [v0.3 checklist](ROADMAP.md).

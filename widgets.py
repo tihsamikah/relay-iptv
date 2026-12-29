@@ -44,7 +44,7 @@ class Logos:
     def image(self,url,name):
         initial=style(label((name or '?')[0].upper()),'initial')
         initial.set_xalign(.5)
-        frame=Gtk.Box(width_request=40,height_request=36,valign=Gtk.Align.CENTER,halign=Gtk.Align.CENTER)
+        frame=Gtk.Box(hexpand=False,width_request=40,height_request=36,valign=Gtk.Align.CENTER,halign=Gtk.Align.CENTER)
         initial.set_hexpand(True);frame.append(initial)
         if url.startswith(('https://','http://')):
             try:self.jobs.put_nowait((frame,url))

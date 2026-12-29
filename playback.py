@@ -43,7 +43,9 @@ class Pipeline:
         self.processes.clear()
 
 class Player:
-    def __init__(self,prefs,report):
+    def __init__(self,prefs,report,guard,opened):
+        self.opened=opened
+        self.guard=guard;self.generation=0;self.released={};self.ref=None
         self.prefs=prefs;self.report=report
         self.area=Gtk.GLArea(focusable=True,hexpand=True,vexpand=True,auto_render=False)
         self.area.set_required_version(3,0)
@@ -75,12 +77,22 @@ class Player:
         if self.handle:bridge.video_set(self.handle,key.encode(),str(value).encode())
     def get(self,key):
         return bridge.video_get(self.handle,key.encode()) if self.handle else -1
-    def play(self,url):
-        self.stop();self.url=url;self.retries=0
+    def play(self,url,ref):
+        self.stop();self.url=url;self.ref=ref;self.retries=0
         if self.handle:self.start()
         elif self.area.get_realized():self.report('Could not initialise OpenGL video.')
     def start(self):
         self.wait_until=0
+        self.generation+=1
+        generation=self.generation
+        def valid():return generation==self.generation and self.url is not None and bool(self.handle)
+        def blocked(reason):
+            if valid():
+                self.stop()
+                self.report('Blocked  ·  '+reason)
+        self.guard(self.ref,self.released.get(self.ref,0),valid,self.open_stream,blocked)
+    def open_stream(self):
+        self.set('mute','yes' if self.prefs['muted'] else 'no')
         self.set('pause','no');self.set('volume',self.prefs['volume'])
         self.set('cache-pause-wait',self.prefs['buffer'])
         self.set('hwdec','auto-safe' if self.prefs['hardware'] else 'no')
@@ -89,13 +101,16 @@ class Player:
         try:
             self.pipe=Pipeline(self.url)
             if bridge.video_load(self.handle,self.pipe.fd)<0:raise OSError()
+            self.opened()
         except (OSError,ValueError):
             self.stop();self.report('Could not start the stream. Check curl and FFmpeg.')
     def disconnect(self):
         if self.pipe:
             self.pipe.close();self.pipe=None
+            self.released[self.ref]=time.monotonic()
         if self.handle:bridge.video_stop(self.handle)
     def stop(self):
+        self.generation+=1
         self.url=None;self.wait_until=0;self.paused=False;self.disconnect()
     def pause(self):
         if not self.pipe:return

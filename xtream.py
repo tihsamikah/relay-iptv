@@ -49,11 +49,11 @@ def lookup(ref):
             raise LoginError() from None
     return accounts[ref]
 
-def endpoint(login, action=None):
+def endpoint(login, action=None, *, account_info=False):
     server,user,password=login
     args=dict(username=user,password=password)
     if action:args['action']=action
-    return server + ('/player_api.php?' if action else '/xmltv.php?') + urlencode(args)
+    return server + ('/player_api.php?' if action or account_info else '/xmltv.php?') + urlencode(args)
 
 def stream_url(login, sid):
     server,user,password=login

@@ -2,7 +2,7 @@ import json
 from widgets import *
 
 defaults=dict(recover=True,stall=15,buffer=10,hours=24,hardware=True,logos=True,
-              remember=True,autoplay=False,volume=75)
+              remember=True,autoplay=False,volume=75,muted=False,sidebar_width=240)
 
 class Preferences:
     def read(self,key,default=None):
@@ -12,7 +12,7 @@ class Preferences:
         self.state.execute('insert or replace into prefs values(?,?)',(key,json.dumps(value)))
         self.state.commit()
     def dialog(self,title,width=490,height=0):
-        d=Gtk.Window(application=self,title=title,transient_for=self.win,modal=True,default_width=width)
+        d=Gtk.Window(application=self,title=title,transient_for=self.get_active_window() or self.win,modal=True,default_width=width)
         b=box(True,10,20)
         if height:d.set_default_size(width,height)
         d.set_child(b)
@@ -27,6 +27,7 @@ class Preferences:
             else:w=Gtk.Switch(active=self.prefs[key],valign=Gtk.Align.CENTER)
             fields[key]=w
             panel.append(add(box(False,10),label(title,'',True),w))
+        panel.append(button('Providers   ·   Connections and limits',self.providers))
         panel.append(label('PLAYBACK','cap'))
         option('hardware','Hardware decoding')
         option('recover','Reconnect after a freeze or disconnect')
@@ -47,7 +48,7 @@ class Preferences:
             self.player.set('cache-pause-wait',self.prefs['buffer'])
             self.update(self.page,True);d.close();self.schedule()
         add(panel,label('Refresh runs while Relay is open and catches up on launch.','muted'),
-            label('Relay IPTV  0.2   ·   FFmpeg + libmpv','muted'),
+            label('Relay IPTV  0.3   ·   FFmpeg + libmpv','muted'),
             add(box(False,8),label('','',True),button('Cancel',d.close),button('Save changes',save,'primary')))
         d.present()
     def manage(self,row=None):
