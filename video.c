@@ -23,7 +23,7 @@ Video *video_create(void) {
     if(!v->m){free(v);return NULL;}
     const char *opts[][2]={
         {"config","no"},{"vo","libmpv"},{"hwdec","auto-safe"},{"idle","yes"},
-        {"cache","yes"},{"cache-pause-initial","yes"},{"demuxer-max-bytes","256MiB"},
+        {"cache","yes"},{"cache-on-disk","no"},{"demuxer-seekable-cache","yes"},{"demuxer-donate-buffer","yes"},{"cache-pause-initial","yes"},{"demuxer-max-bytes","256MiB"},
         {"terminal","no"},{"input-default-bindings","no"},{"audio-display","no"},
         {"osd-level","0"},{"keep-open","no"},{"load-scripts","no"}
     };
@@ -88,4 +88,11 @@ void video_text(Video *v, const char *property, char *dest, size_t length) {
     char *value=mpv_get_property_string(v->m,property);
     snprintf(dest,length,"%s",value ? value : "");
     mpv_free(value);
+}
+
+int video_seek(Video *v,double seconds){
+    char position[64];
+    snprintf(position,sizeof position,"%.6f",seconds);
+    const char *cmd[]={"seek",position,"absolute+exact",NULL};
+    return mpv_command_async(v->m,2,cmd);
 }

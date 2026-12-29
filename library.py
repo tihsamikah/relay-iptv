@@ -13,6 +13,9 @@ def settings():
     c=db('settings')
     c.executescript('create table if not exists fav(k text primary key);create table if not exists recent(k text primary key,t real);')
     c.executescript("""
+        create table if not exists positions(k text primary key,n integer);
+        create table if not exists numbers(k text primary key,n integer unique);
+        create table if not exists artwork(k text primary key,path text);
         create table if not exists prefs(key text primary key,value text);
         create table if not exists hidden(g text primary key);
         create table if not exists collections(name text primary key);
@@ -173,7 +176,13 @@ def selection(c,mode,group,term):
         filters.append('(instr(ch.fold,?)>0 or ch.k in (select k from s.aliases where instr(folded(title),?)>0))')
         args.extend((word,word))
     if filters:sql+='where '+' and '.join(filters)
-    order=' order by ch.rowid'
+    saved=c.execute("select value from s.prefs where key='options'").fetchone()
+    opts=json.loads(saved[0]) if saved else {}
+    ordering=['ch.rowid','coalesce((select title from s.aliases where k=ch.k),ch.name) collate nocase,ch.rowid',
+        'coalesce((select n from s.numbers where k=ch.k),1000000),ch.rowid',
+        'coalesce((select n from s.positions where k=ch.k),2147483647),ch.rowid']
+    pin='exists(select 1 from s.fav where k=ch.k) desc,' if opts.get('pin') else ''
+    order=' order by '+pin+ordering[opts.get('sort',0)]
     if mode=='Duplicates':
         sql+=' and ch.fold in (select ch.fold'+sql+' group by ch.fold having count(*)>1)'
         args=args+args

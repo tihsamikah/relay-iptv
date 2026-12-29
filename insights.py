@@ -95,3 +95,30 @@ def find_programmes(c,word,now,limit=100):
     c.create_function('folded',1,str.casefold)
     return c.execute(f"""select id,title,start,stop,{extra} from epg
         where stop>? and instr(folded(title),?) order by start limit ?""",(now,word.strip().casefold(),limit)).fetchall()
+
+
+def discover(c,word,now,mode,favourites,offset=0):
+    extended=any(r[1]=='description' for r in c.execute('pragma table_info(epg)'))
+    extra='description,category,art' if extended else "'','',''"
+    condition=['stop>?','stop>? and start<=?','start>? and start<=?','stop>?','stop>?'][mode]
+    args=[now]
+    if mode in (1,2):args.append(now+(3600 if mode==2 else 0))
+    c.create_function('folded',1,lambda x:(x or '').casefold())
+    if mode==3:
+        sport=['sport','football','soccer','cricket','tennis','rugby','basketball','motorsport','hockey','baseball','formula 1','golf']
+        c.create_function('sport',1,lambda x:any(t in x.casefold() for t in sport))
+        condition+=" and sport(title || ' ' || category)" if extended else ' and sport(title)'
+    if mode==4:
+        if not favourites:return []
+        c.create_function('starred',1,lambda x:x.casefold() in favourites)
+        condition+=' and starred(title)'
+    if word.strip():
+        field="title || ' ' || description" if extended else 'title'
+        condition+=f' and instr(folded({field}),?)';args.append(word.strip().casefold())
+    return c.execute(f'select id,title,start,stop,{extra} from epg where {condition} order by start,rowid limit 61 offset ?',args+[offset]).fetchall()
+
+SCHEMA+="""
+create table if not exists quality(k text,t integer,good integer,stalled integer,
+ failures integer,bits real,samples integer,episodes integer,drops integer,primary key(k,t));
+create index if not exists quality_time on quality(t);
+"""

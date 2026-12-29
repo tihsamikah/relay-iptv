@@ -39,6 +39,7 @@ def background(fn):
 class Logos:
     def __init__(self):
         self.root=ROOT/'logos';self.root.mkdir(exist_ok=True,mode=0o700)
+        self.memory={};self.disk=False;self.epoch=0
         self.jobs=queue.LifoQueue(180)
         self.failed={};self.lock=threading.Lock();self.downloads=0
         for _ in range(4):background(self.worker)
@@ -49,9 +50,25 @@ class Logos:
         frame.img_size=size
         initial.set_hexpand(True);frame.append(initial)
         if url.startswith(('https://','http://')):
-            try:self.jobs.put_nowait((frame,url))
+            pix=self.memory.get(self.key(url))
+            if pix:
+                img=Gtk.Image.new_from_pixbuf(pix);img.set_pixel_size(size)
+                frame.remove(initial);frame.append(img);return frame
+            try:self.jobs.put_nowait((frame,url,self.epoch))
             except queue.Full:pass
         return frame
+    @staticmethod
+    def key(url):
+        return hashlib.sha256(url.encode()).hexdigest()
+    def forget(self,url):
+        key=self.key(url)
+        self.memory.pop(key,None);self.failed.pop(key,None)
+        with contextlib.suppress(OSError):(self.root/(key+'.png')).unlink()
+    def clear_cache(self):
+        with self.lock:
+            self.epoch+=1;self.memory.clear();self.failed.clear()
+            for path in self.root.glob('*.png'):
+                with contextlib.suppress(OSError):path.unlink()
     def trim(self):
         files=[]
         for f in self.root.glob('*.png'):
@@ -60,12 +77,13 @@ class Logos:
             with contextlib.suppress(OSError):f.unlink()
     def worker(self):
         while True:
-            widget,url=self.jobs.get()
+            widget,url,epoch=self.jobs.get()
             try:
                 key=hashlib.sha256(url.encode()).hexdigest()
                 path=self.root/(key+'.png')
                 if self.failed.get(key,0)>time.time():continue
-                if not path.exists() or time.time()-path.stat().st_mtime>604800:
+                if epoch!=self.epoch:continue
+                if not self.disk or not path.exists() or time.time()-path.stat().st_mtime>604800:
                     with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Relay/0.2'}),timeout=5) as response:
                         data=response.read(1048577)
                     if len(data)>1048576 or not data.startswith((b'\x89PNG',b'\xff\xd8',b'RIFF',b'GIF8')):raise ValueError()
@@ -74,24 +92,31 @@ class Logos:
                     loader.connect('size-prepared',lambda obj,w,h:obj.set_size(max(1,round(72*w/max(w,h))),max(1,round(72*h/max(w,h)))))
                     loader.write(data);loader.close()
                     pix=loader.get_pixbuf()
-                    tmp=path.with_suffix('.'+str(threading.get_ident()))
-                    pix.savev(str(tmp),'png',[],[]);os.replace(tmp,path)
                     with self.lock:
-                        self.downloads+=1
-                        if self.downloads%200==1:self.trim()
-                later(self.apply,widget,path)
+                        if epoch!=self.epoch:continue
+                        if self.disk:
+                            tmp=path.with_suffix('.'+str(threading.get_ident()))
+                            pix.savev(str(tmp),'png',[],[]);os.replace(tmp,path)
+                            self.downloads+=1
+                            if self.downloads%200==1:self.trim()
+                else:pix=GdkPixbuf.Pixbuf.new_from_file(str(path))
+                with self.lock:
+                    if epoch!=self.epoch:continue
+                    if len(self.memory)>=512:self.memory.pop(next(iter(self.memory)))
+                    self.memory[key]=pix
+                later(self.apply,widget,pix)
             except Exception:
                 self.failed[key]=time.time()+900
                 if len(self.failed)>6000:self.failed.clear()
             finally:
                 widget=None
     @staticmethod
-    def apply(widget,path):
+    def apply(widget,pix):
         if widget.get_root() is None:return
-        img=Gtk.Image.new_from_file(str(path));img.set_pixel_size(widget.img_size)
+        img=Gtk.Image.new_from_pixbuf(pix);img.set_pixel_size(widget.img_size)
         widget.remove(widget.get_first_child());widget.append(img)
 
-def timeline(start,shows=None,span=7200,details=None):
+def timeline(start,shows=None,span=7200,details=None,stars=()):
     header=shows is None
     area=Gtk.DrawingArea(hexpand=True,content_height=28 if header else 48)
     def fmt(t):return time.strftime('%H:%M',time.localtime(t))
@@ -131,7 +156,7 @@ def timeline(start,shows=None,span=7200,details=None):
             cr.set_source_rgb(*color)
             if active and not cat:cr.set_source_rgb(.28,.23,.51)
             cr.rectangle(x+1,1,right-x-2,height-2);cr.fill()
-            text(x+7,4,right-x-12,title,(.97,.96,1))
+            text(x+7,4,right-x-12,('★  ' if title.casefold() in stars else '')+title,(.97,.96,1))
             text(x+7,24,right-x-12,fmt(a)+' – '+fmt(b),dim)
         x=(now-start)*width/span
         cr.set_source_rgb(.42,.92,.77);cr.rectangle(x,0,2,height);cr.fill()

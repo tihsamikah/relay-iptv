@@ -1,5 +1,15 @@
 # Relay IPTV changelog
 
+## 0.7.0
+
+- Added RAM-only timeshift with seek controls, configurable windows and a packet memory budget.
+- Added searchable and reassignable shortcuts, conflict detection and reset.
+- Added drag ordering, multi-channel moves, numbers and favourite pinning.
+- Added guide discovery, description search, favourite titles and adjustable reminders.
+- Added logo management and switched downloaded artwork to RAM by default.
+- Added passive quality history and measured stream comparisons.
+- Added sidebar settings, themes, scaling, toolbar visibility and layout memory.
+
 ## 0.6.0
 
 - Added resizable picture-in-picture with Plasma keep-above support and session continuity.

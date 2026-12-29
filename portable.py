@@ -12,12 +12,12 @@ import xtream
 
 TABLES = dict(fav=1, hidden=1, collections=1, members=2, aliases=2, labels=2,
               ordering=3, rules=2, excluded=1)
-EXTRA = dict(alternatives=3,matches=3,filters=2)
+EXTRA = dict(positions=2,numbers=2,alternatives=3,matches=3,filters=2)
 RANGES = {'threshold':(1,4),'font':(11,20),'interval':(30,120),'logo_size':(18,64),'row_height':(36,100),'buffer':(1,60), 'stall':(5,90), 'hours':(0,168), 'volume':(0,100),
           'sidebar_width':(100,20000)}
 from tuning import LIMITS
 RANGES.update(LIMITS)
-FLAGS = {'expiry_alerts','adaptive','confirm_stop','measure','confirm_hide','failover','logos','muted','recover','hardware','remember','autoplay'}
+FLAGS = {'pin','disk_logos','show_restart','show_info','show_mini','show_volume','show_seek','expiry_alerts','adaptive','confirm_stop','measure','confirm_hide','failover','logos','muted','recover','hardware','remember','autoplay'}
 
 
 @contextlib.contextmanager
@@ -43,7 +43,9 @@ def check(data):
     for table,rows in extra.items():
         for row in rows:
             if len(row)!=EXTRA[table] or not isinstance(row[0],str):raise ValueError()
-            if table=='filters':
+            if table in ('numbers','positions'):
+                if type(row[1]) is not int or not 0<=row[1]<2**31:raise ValueError()
+            elif table=='filters':
                 params=json.loads(row[1])
                 if set(params)!={'quality','include','exclude','country','language'}:raise ValueError()
                 if not all(isinstance(v,str) for v in params.values()) or params['quality'] not in library.insights.QUALITIES:raise ValueError()
@@ -117,7 +119,7 @@ def export(path,mode,group,term):
     count=0
     with contextlib.closing(library.db('channels')) as c, private_file(path) as out:
         fields,sql,order,args=library.selection(c,mode,group,term)
-        if mode=='All channels':
+        if mode=='All channels' and order==' order by ch.rowid':
             order=""" order by coalesce((select rank from s.ordering where kind='Group'
                      and item=ch.g),2147483647),ch.g collate nocase,ch.rowid"""
         out.write('#EXTM3U\n')

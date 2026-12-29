@@ -35,7 +35,7 @@ class Viewing:
         self.cards=box(False,8)
         self.rail=Gtk.ScrolledWindow(min_content_height=64,vscrollbar_policy=Gtk.PolicyType.NEVER)
         self.rail.set_child(self.cards);self.rail.set_visible(False)
-        add(self.hud,self.rail,add(box(False,10),self.hud_name,self.hud_time),
+        add(self.hud,self.rail,self.seek_bar(),add(box(False,10),self.hud_name,self.hud_time),
             self.hud_show,self.hud_progress,
             add(box(False,6),button('‹',lambda:self.step(-1),'','Previous channel'),
                 button('›',lambda:self.step(1),'','Next channel'),
@@ -54,7 +54,7 @@ class Viewing:
         self.stats.set_margin_top(14);self.stats.set_margin_end(14)
         self.stats.set_size_request(322,-1)
         heading=label('STREAM INFORMATION     /     I','cap')
-        heading.set_margin_bottom(6);panel.append(heading)
+        self.stats_title=heading;heading.set_margin_bottom(6);panel.append(heading)
         self.metrics={}
         for section,keys in [('VIDEO',('Resolution','Frame rate','Video','Decoder')),
                              ('AUDIO',('Audio','Sample rate','Channels')),
@@ -86,6 +86,7 @@ class Viewing:
             self.reveal()
 
     def video_tick(self):
+        self.refresh_seek()
         if self.playing:
             self.measure(True)
             if self.full and self.hud.get_visible():self.update_hud()
@@ -243,13 +244,3 @@ class Viewing:
                 except Exception:rows=[]
                 later(select,rows)
             background(load)
-
-    def viewing_key(self,key,state):
-        if state&(Gdk.ModifierType.CONTROL_MASK|Gdk.ModifierType.ALT_MASK):return False
-        actions={Gdk.KEY_p:self.picture,Gdk.KEY_r:self.restart,Gdk.KEY_i:self.toggle_stats,Gdk.KEY_g:self.open_guide,Gdk.KEY_l:self.last_channel}
-        if self.full or self.player.area.has_focus():
-            actions.update({Gdk.KEY_Up:lambda:self.step(1),Gdk.KEY_Down:lambda:self.step(-1),
-                            Gdk.KEY_Left:lambda:self.adjust_volume(-5),Gdk.KEY_Right:lambda:self.adjust_volume(5)})
-        fn=actions.get(Gdk.keyval_to_lower(key))
-        if not fn:return False
-        fn();return True

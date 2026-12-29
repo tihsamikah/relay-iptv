@@ -1,14 +1,14 @@
 """Embedded video and a bounded live-stream recovery loop."""
 import ctypes as ct
 import threading
-from tuning import playback_options
+from tuning import playback_options, WINDOWS, BUDGETS
 import json, os, subprocess, time
 from pathlib import Path
 from gi.repository import Gtk,GLib
 
 bridge=ct.CDLL(str(Path(__file__).with_name('video.so')))
 P,S,I=ct.c_void_p,ct.c_char_p,ct.c_int
-for name,ret,args in [('text',None,[P,S,P,ct.c_size_t]),('create',P,[]),('pending',I,[P]),('render',I,[P]),
+for name,ret,args in [('seek',I,[P,ct.c_double]),('text',None,[P,S,P,ct.c_size_t]),('create',P,[]),('pending',I,[P]),('render',I,[P]),
                       ('set',None,[P,S,S]),('get',ct.c_double,[P,S]),('load',I,[P,I]),
                       ('stop',None,[P]),('destroy',None,[P])]:
     fn=getattr(bridge,'video_'+name)
@@ -91,7 +91,7 @@ class Player:
         return bridge.video_get(self.handle,key.encode()) if self.handle else -1
     def text(self,key):
         if not self.handle:return ''
-        dest=ct.create_string_buffer(256)
+        dest=ct.create_string_buffer(16384 if key=="demuxer-cache-state" else 256)
         bridge.video_text(self.handle,key.encode(),dest,len(dest))
         return dest.value.decode('utf-8','replace')
     def play(self,url,ref):
@@ -113,7 +113,38 @@ class Player:
         self.set('cache-pause-wait',self.target)
         for key,value in playback_options(self.prefs).items():self.set(key,value)
 
+    def seek_range(self):
+        if not self.pipe or not self.minutes:return None
+        pos=self.get('time-pos')
+        try:
+            cache=json.loads(self.text('demuxer-cache-state'))
+            ranges=cache['seekable-ranges']
+            interval=next(r for r in reversed(ranges) if r['start']-1<=pos<=max(r['end']+1,cache.get('cache-end',0) if r is ranges[-1] else 0))
+            start,end=max(0,interval['start']),interval['end']
+        except (KeyError,ValueError,StopIteration,TypeError):return None
+        if pos<0 or end<=start:return None
+        # Preserve the normal forward safety buffer at the live end.
+        live=max(start,min(end,cache.get('cache-end',end)-self.target))
+        return max(start,live-self.minutes*60),pos,live
+
+    def seek_to(self,position,live=False):
+        span=self.seek_range()
+        if not span:return
+        start,pos,end=span
+        if live and self.paused:self.pause()
+        if live and pos>=end:return
+        target=min(end,max(start,position))
+        if bridge.video_seek(self.handle,target)>=0:
+            self.last_move=time.monotonic()
+
     def open_stream(self):
+        self.minutes=WINDOWS[self.prefs['window']]
+        self.budget=BUDGETS[self.prefs['ram']] if self.minutes else 256
+        # libmpv lends unused forward space to the back cache.
+        self.set('demuxer-max-bytes',str((self.budget-1)*1048576))
+        self.set('demuxer-max-back-bytes',1048576 if self.minutes else 0)
+        self.set('cache-secs',self.minutes*60+self.target if self.minutes else 3600)
+
         self.set('mute','yes' if self.prefs['muted'] else 'no')
         self.set('pause','no');self.set('volume',self.prefs['volume'])
         self.configure(False)
@@ -142,8 +173,23 @@ class Player:
         self.set('pause','yes' if self.paused else 'no')
         self.last_move=time.monotonic()
         self.report('Paused' if self.paused else 'Playing')
+    def keep_rolling(self,now):
+        # If unread content fills the budget, advance the paused frame
+        # inside the existing cache so that the network pipe can keep reading.
+        if not self.minutes or now-self.last_move<3:return
+        span=self.seek_range()
+        if span is None:return
+        start,pos,edge=span
+        try:forward=json.loads(self.text('demuxer-cache-state')).get('fw-bytes',0)
+        except (ValueError,AttributeError):return
+        if pos<start or forward>(self.budget-1)*1048576*.95:
+            self.seek_to(min(edge,max(start,pos)+min(10,(edge-pos)/4)))
+
     def tick(self):
-        if not self.url or not self.handle or self.paused:return True
+        if not self.url or not self.handle:return True
+        if self.paused:
+            if self.pipe:self.keep_rolling(time.monotonic())
+            return True
         now=time.monotonic()
         if self.wait_until:
             if now>=self.wait_until:self.start()

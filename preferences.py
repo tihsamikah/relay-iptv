@@ -21,66 +21,96 @@ class Preferences:
         b.append(label(title,'title'))
         return d,b
     def options(self):
-        d,panel=self.dialog('Settings')
-        panel.set_spacing(6)
+        from tuning import WINDOWS,BUDGETS
+        d,panel=self.dialog('Settings',800,620)
+        stack=Gtk.Stack(hexpand=True,vexpand=True)
+        nav=Gtk.StackSidebar(stack=stack,width_request=175)
+        panel.append(add(box(False,22),nav,stack))
         fields={}
-        def option(key,title,limits=None):
-            if limits:
-                w=Gtk.SpinButton.new_with_range(*limits);w.set_value(self.prefs[key])
+        def page(name,description=''):
+            nonlocal body
+            body=box(True,12)
+            stack.add_titled(scroll(body),name,name)
+            body.append(label(name,'title'))
+            if description:body.append(Gtk.Label(label=description,wrap=True,xalign=0,css_classes=['muted']))
+        def option(key,title,values=None):
+            if isinstance(values,list):
+                w=Gtk.DropDown.new_from_strings(values);w.set_selected(self.prefs[key])
+            elif values:
+                w=Gtk.SpinButton.new_with_range(*values);w.set_value(self.prefs[key])
             else:w=Gtk.Switch(active=self.prefs[key],valign=Gtk.Align.CENTER)
             fields[key]=w
-            panel.append(add(box(False,10),label(title,'',True),w))
-        panel.append(button('Providers   ·   Connections and limits',self.providers))
-        def extra():
-            child,p=self.dialog('Playback and appearance',515)
-            def change(key,title,limits=None):
-                if limits:
-                    w=Gtk.SpinButton.new_with_range(*limits);w.set_value(self.prefs[key])
-                else:w=Gtk.Switch(active=self.prefs[key],valign=Gtk.Align.CENTER)
-                extra_fields[key]=w
-                p.append(add(box(False,10),label(title,'',True),w))
-            extra_fields={}
-            change('failover','Use approved alternatives after interruptions')
-            change('threshold','Interruptions in five minutes before switching',(1,4,1))
-            change('measure','Record local channel health')
-            change('confirm_hide','Ask before hiding individual items')
-            layouts=Gtk.DropDown.new_from_strings(['Custom','Compact','Standard','Comfortable'])
-            p.append(add(box(False,8),label('Layout preset','',True),layouts))
-            change('font','Text size (px)',(11,20,1))
-            change('logo_size','Logo size (px)',(18,64,2))
-            change('row_height','Minimum row height (px)',(36,100,2))
-            def preset(*_):
-                index=layouts.get_selected()
-                if index:
-                    for k,v in zip(('font','logo_size','row_height'),[(12,22,38),(14,36,52),(17,48,72)][index-1]):
-                        extra_fields[k].set_value(v)
-            layouts.connect('notify::selected',preset)
-            def apply():
-                for key,w in extra_fields.items():
-                    self.prefs[key]=w.get_active() if isinstance(w,Gtk.Switch) else w.get_value_as_int()
-                self.write('options',self.prefs);self.appearance();self.update(self.page,True);child.close()
-            add(p,button('Apply',apply,'primary'));child.present()
-        panel.append(button('Failover, health & appearance',extra))
-        panel.append(label('PLAYBACK','cap'))
-        panel.append(button('Playback profiles and tracks',self.advanced))
-        option('recover','Reconnect after a freeze or disconnect')
-        option('stall','Freeze timeout in seconds',(5,90,1))
-        panel.append(button('Diagnostics',self.diagnostics))
-        panel.append(label('LIBRARY','cap'))
-        option('hours','Xtream refresh interval in hours (0 disables)',(0,168,1))
-        option('logos','Download and cache channel logos')
+            body.append(add(box(False,10),label(title,'',True),w))
+            return w
+        body=None
+        page('General','Automatic refresh runs while Relay is open. Set the interval to zero to turn it off.')
+        option('hours','Refresh Xtream every (hours)',(0,168,1))
         option('remember','Restore browsing position and last channel')
-        option('autoplay','Play last channel automatically on launch')
+        option('autoplay','Play last channel on launch')
         fields['remember'].bind_property('active',fields['autoplay'],'sensitive',2)
+        option('confirm_hide','Confirm individual hides')
+        page('Appearance')
+        option('theme','Theme',['Dark','OLED black','Light'])
+        option('accent','Accent',['Violet','Ocean','Jade','Rose'])
+        option('scale','Interface scale (%)',(80,130,5))
+        layouts=Gtk.DropDown.new_from_strings(['Custom','Compact','Standard','Comfortable'])
+        body.append(add(box(False,8),label('Layout preset','',True),layouts))
+        option('font','Text size (px)',(11,20,1))
+        option('logo_size','Logo size (px)',(18,64,2))
+        option('row_height','Minimum row height (px)',(36,100,2))
+        def preset(*_):
+            index=layouts.get_selected()
+            if index:
+                for k,v in zip(('font','logo_size','row_height'),[(12,22,38),(14,36,52),(17,48,72)][index-1]):
+                    fields[k].set_value(v)
+        layouts.connect('notify::selected',preset)
+        page('Playback')
+        body.append(button('Playback profiles and tracks',self.advanced))
+        option('recover','Reconnect after a freeze or disconnect')
+        option('stall','Freeze timeout (seconds)',(5,90,1))
+        option('failover','Use approved alternatives after interruptions')
+        option('threshold','Interruptions in five minutes before switching',(1,4,1))
+        option('measure','Record local channel health')
+        body.append(button('Quality history',self.health_dialog))
+        page('Timeshift','RAM only. The available rewind range depends on the stream bitrate, keyframes and memory limit. Changes apply on the next stream load.')
+        window=option('window','Rewind window',['Off']+[f'{n} minutes' for n in WINDOWS[1:]])
+        ram=option('ram','Packet budget',[f'{n} MiB' for n in BUDGETS])
+        estimate=Gtk.Label(xalign=0,wrap=True)
+        def update(*_):
+            minutes=WINDOWS[window.get_selected()]
+            ram.set_sensitive(bool(minutes))
+            size=minutes*60*8e6/8/1048576
+            estimate.set_text(f'At 8 Mb/s, {minutes} min needs about {size:,.0f} MiB plus packet overhead. The player also uses memory for decoding and display.' if minutes else 'Only the normal playback buffer will be used.')
+        for w in (window,ram):w.connect('notify::selected',update)
+        update();add(body,estimate,label('J   −30 s     ·     K   +30 s     ·     End   Go Live   (defaults)','muted'))
+        page('Toolbar')
+        for k,title in [('restart','Restart stream'),('info','Stream information'),('mini','Picture in picture'),('volume','Volume slider'),('seek','Timeshift timeline')]:
+            option('show_'+k,title)
+        page('Channels','Drag any channel onto another to reorder. Right-click a channel to assign its number or logo.')
+        option('sort','Channel order',['Provider','Alphabetical','Channel number','Custom'])
+        option('pin','Pin favourites first')
+        option('logos','Display channel logos')
+        option('disk_logos','Allow downloaded logos on disk')
+        body.append(button('Manage logos',self.logo_manager))
+        page('TV guide')
+        option('lead','Reminder lead time (minutes)',(1,60,1))
+        add(body,button('Explore programmes',self.programme_search),button('Manage reminders',self.reminder_page))
+        for name,desc,title,fn in [
+            ('Providers','Check subscription status, limits and renewal alerts.','Connections and limits',self.providers),
+            ('Shortcuts','Search and reassign keyboard shortcuts.','Keyboard shortcuts',self.shortcuts),
+            ('Diagnostics','Inspect playback samples and export a private report.','Open diagnostics',self.diagnostics),
+            ('Backup','Use Export & backup in Playlist tools to transfer your preferences.','Playlist tools',self.tools_dialog)]:
+            page(name,desc);body.append(button(title,fn))
+        page('About','Relay IPTV 0.7.0   ·   GTK 4, FFmpeg and libmpv')
         def save():
             for key,w in fields.items():
-                self.prefs[key]=w.get_active() if isinstance(w,Gtk.Switch) else w.get_value_as_int()
+                self.prefs[key]=(w.get_selected() if isinstance(w,Gtk.DropDown) else
+                    w.get_active() if isinstance(w,Gtk.Switch) else w.get_value_as_int())
             if not self.prefs['remember']:self.write('session',{})
             self.write('options',self.prefs)
+            self.appearance();self.toolbar();self.group_resume()
             self.update(self.page,True);d.close();self.schedule()
-        add(panel,label('Refresh runs while Relay is open and catches up on launch.','muted'),
-            label('Relay IPTV  0.6   ·   FFmpeg + libmpv','muted'),
-            add(box(False,8),label('','',True),button('Cancel',d.close),button('Save changes',save,'primary')))
+        add(panel,add(box(False,8),label('Relay   /   0.7','muted',True),button('Cancel',d.close),button('Save changes',save,'primary')))
         d.present()
     def manage(self,row=None):
         d,panel=self.dialog('Add to group' if row else 'Manage groups',520,570)

@@ -38,7 +38,7 @@ def export(path,fields,history,events):
         match=re.match(key+r' (?:version )?[vn]?(\d+(?:\.\d+)+)',fields.get(key,''))
         if match:versions[key]=match[1]
     with private_file(path) as out:
-        json.dump(dict(relay='0.6',versions=versions,
+        json.dump(dict(relay='0.7',versions=versions,
             columns=['buffer_seconds','bitrate_mbps','dropped_frames'],
             samples=[[float(a),float(b),int(c)] for a,b,c in history],
             events=[[int(t),e] for t,e in events if e in EVENTS]),out,indent=2,allow_nan=False)
@@ -59,6 +59,7 @@ class Diagnostics:
             system.set_text('\n'.join(f'{k}    {v}' for k,v in data.items()))
         background(lambda:later(loaded,probe()))
         current=label('','live');body.append(current)
+        memory=label('','muted');body.append(memory)
         graphs=[]
         for i,name in enumerate(('Buffer · seconds','Bitrate · Mb/s','Dropped frames · cumulative')):
             caption=label('','channel');area=Gtk.DrawingArea(content_height=56)
@@ -80,6 +81,13 @@ class Diagnostics:
             if not d.get_visible():return False
             current.set_text('Decoder   '+(self.player.text('hwdec-current') or 'Idle')+
                              f'      ·      {len(self.history)} / 180 samples')
+            if self.player.pipe:
+                try:
+                    used=json.loads(self.player.text('demuxer-cache-state'))['total-bytes']/1048576
+                    disk=self.player.text('cache-on-disk')
+                    memory.set_text(f'Packet cache   {used:.1f} / {self.player.budget} MiB     ·     Disk cache   {disk}')
+                except (KeyError,TypeError,ValueError):memory.set_text('Waiting for cache measurements…')
+            else:memory.set_text('No active stream')
             for i,(name,caption,area) in enumerate(graphs):
                 caption.set_text(name+'     '+(str(self.history[-1][i]) if self.history else '—'))
                 area.queue_draw()

@@ -27,8 +27,33 @@ class Browse:
         later(self.remind)
 
     def appearance(self):
-        size=self.prefs['font']
+        self.logos.disk=self.prefs['disk_logos']
+        scale=self.prefs['scale']/100
+        size=round(self.prefs['font']*scale)
         css=f'window, .main, .channel {{font-size:{size}px;}} .main .muted {{font-size:{max(size-2,10)}px;}}'
+        if self.prefs['theme']==1:
+            css+='window,.main,.side,.footer,list,stack,viewport {background:black;}'
+        if self.prefs['theme']==2:
+            css+='''window,.main,list,stack,viewport,scrolledwindow,scrollbar,listview,spinbutton text {background:#f8f9fc;color:#19233a;}
+            scrollbar slider {background:#959db3;} spinbutton text {color:#20294a;}
+            .side,.footer {background:#eef1fa;color:#19233a;}
+            button,entry,spinbutton,dropdown {background:#fff;color:#20294a;border-color:#c8cfe3;}
+            button:hover,row:hover,row.on,row.picked {background:#dfe6fc;}
+            .muted,.num,.cap,.play,button.quick {color:#526080;}
+            spinbutton button,spinbutton text,spinbutton entry {color:#20294a;background:#ffffff;}
+            button.quick:hover {background:#e7e9f5;}
+            .live {color:#086450;} .star {color:#945600;}
+            .hud,.hud button,.hud .muted,.hud .num,.hud .cap {color:white;}
+            .hud button {background:#292e40;} .hud.information {background:#121520;} .hud viewport,.hud scrolledwindow {background:transparent;color:white;} .hud .live {color:#86ead1;}'''
+        accent=['#7459dc','#1867bf','#087361','#b23466'][self.prefs['accent']]
+        css+=f'''button.primary,button.active,button:checked,stackswitcher button:checked,
+        stacksidebar row:selected,scale highlight,switch:checked {{background:{accent};color:white;}}
+        button.primary:hover,button.active:hover {{background:shade({accent},1.12);}}
+        entry:focus-within {{border-color:{accent};}}
+        button,entry {{padding:{round(7*scale)}px {round(12*scale)}px;}}
+        button.compact,button.quick {{padding:2px 4px;}}
+        .title {{font-size:{round(25*scale)}px;}} .cap {{font-size:{round(11*scale)}px;}}
+        .muted,.num {{font-size:{round(12*scale)}px;}}'''
         self.css_extra.load_from_string(css)
 
     def changes_dialog(self):
@@ -142,14 +167,14 @@ class Browse:
         def run(fn):
             menu.popdown();later(fn,row)
         for name,fn in [('Play',self.play),('Guide & matching',self.listings),('Alternative streams',self.alternatives),
-                        ('Select',self.mark),('Add to group',self.manage),('Hide / show',lambda item:self.hide_item('Channel',item[0],item[1]))]:
+                        ('Channel number',self.set_number),('Channel logo',self.logo_manager),('Select',self.mark),('Add to group',self.manage),('Hide / show',lambda item:self.hide_item('Channel',item[0],item[1]))]:
             panel.append(button(name,lambda action=fn:run(action),'flat'))
         menu.connect('closed',lambda w:w.unparent() if w.get_parent() else None)
         menu.set_child(panel);menu.popup()
 
     def edit_marked(self):
         d,p=self.dialog(f'Edit {len(self.marked)} channels',490)
-        choice=Gtk.DropDown.new_from_strings(['Add to group','Hide','Show','Rename'])
+        choice=Gtk.DropDown.new_from_strings(['Add to group','Hide','Show','Rename','Move to top'])
         one=Gtk.Entry(placeholder_text='Existing or new custom group')
         two=Gtk.Entry(placeholder_text='Replacement text')
         note=label('','muted',True)
@@ -161,6 +186,8 @@ class Browse:
         def save():
             action=choice.get_selected();text=one.get_text().strip()
             if action in (0,3) and not text:note.set_text('Enter a value first.');return
+            if action==4:
+                d.close();self.move_channels(list(self.marked));return
             with self.state:
                 if action==0:
                     self.state.execute('insert or ignore into collections values(?)',(text,))

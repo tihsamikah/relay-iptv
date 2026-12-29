@@ -15,18 +15,25 @@ from organiser import Organiser
 from viewing import Viewing
 from studio import Studio
 from diagnostics import Diagnostics
+from channels import Channels
+from controls import Controls,BINDINGS,display
 from tuning import migrate
 from station import Station
+from quality import Quality
 from browse import Browse
 HERE=Path(__file__).resolve().parent
 
-class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing,Studio,Diagnostics,Station,Browse):
+class Relay(Gtk.Application,Channels,Controls,Quality,Preferences,Sources,Connections,Organiser,Viewing,Studio,Diagnostics,Station,Browse):
     def __init__(self):
         super().__init__(application_id='io.local.RelayIPTV')
         self.mode='All channels';self.group=None;self.page=0;self.version=0;self.groups=[]
         self.playing=None;self.busy=False;self.loaded=False;self.pending=queue.Queue()
         self.state=settings();self.buttons={};self.request=0;self.last_try=0
         self.prefs=defaults|migrate(self.read('options',{}))
+        self.bindings=BINDINGS|self.read('bindings',{})
+        self.starred=set(self.read('starred',[]))
+        self.bucket=None
+        self.seek_bars=[]
         self.saved=self.read('session',{}) if self.prefs['remember'] else {}
         self.last=self.saved.get('last');self.full=False;self.guide=False;self.offset=0
         self.logos=Logos();self.read_groups();self.rows=[];self.restore=None
@@ -40,6 +47,8 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing,St
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(),css,800)
         self.win=Gtk.ApplicationWindow(application=self,title='Relay IPTV',default_width=1240,default_height=800)
         self.win.set_size_request(880,560)
+        self.win.set_default_size(*self.read('size',[1240,800]))
+        if self.read('maximized',False):self.win.maximize()
         self.win.connect('close-request',self.close)
         body=box(True);self.win.set_child(body)
         self.top=Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL,wide_handle=True,vexpand=True)
@@ -48,7 +57,7 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing,St
         self.side=style(box(True),'side');self.side.set_size_request(184,-1)
         inner=box(True,6,14);self.side.append(inner)
         mark=Gtk.Image.new_from_file(str(HERE/'relay.svg'));mark.set_pixel_size(36)
-        brand=add(box(False,10),mark,label('Relay','brand',True),label('v0.6','muted'))
+        brand=add(box(False,10),mark,label('Relay','brand',True),label('v0.7','muted'))
         brand.set_margin_bottom(12);inner.append(brand)
         for name,icon in [('All channels','▦'),('Favourites','★'),('Recent','◷')]:
             b=button('',lambda n=name:self.choose(n),'nav')
@@ -96,7 +105,7 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing,St
         self.intervals.connect('notify::selected',self.interval_change)
         add(self.dates,self.intervals,button('Search guide',self.programme_search))
         add(self.main,self.header,tools,self.notice,self.dates,self.axis,self.view,add(box(False,8),self.position,self.init_undo(),self.prev,self.jump,self.next))
-        self.foot=style(box(),'footer');bar=box(False,12,10);self.foot.append(bar);body.append(self.foot)
+        self.foot=style(box(True),'footer');bar=box(False,12,10);self.foot.append(self.seek_bar());self.foot.append(bar);body.append(self.foot)
         self.track=label('Choose a channel to play','channel',True)
         self.detail=label('Select a channel or open the TV guide','muted',True)
         self.detail.connect('notify::label',lambda w,*_:w.set_tooltip_text(w.get_text()))
@@ -138,8 +147,7 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing,St
         self.player.area.add_controller(gesture)
         keys=Gtk.EventControllerKey();keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE);keys.connect('key-pressed',self.key)
         self.win.add_controller(keys)
-        action=Gio.SimpleAction.new('search',None);action.connect('activate',lambda *_:self.search.grab_focus())
-        self.add_action(action);self.set_accels_for_action('app.search',['<Control>f'])
+        self.key_hints()
         self.win.present();background(self.worker)
         self.library()
         if not self.loaded:
@@ -171,7 +179,7 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing,St
         muted=self.prefs['muted']
         level='muted' if muted or not volume else 'low' if volume<34 else 'medium' if volume<67 else 'high'
         self.mute.set_icon_name('audio-volume-'+level+'-symbolic')
-        self.mute.set_tooltip_text(('Unmute' if muted else 'Mute')+'  ·  M')
+        self.mute.set_tooltip_text(('Unmute' if muted else 'Mute')+'  ·  '+display(self.bindings['Mute']))
         if muted:self.mute.add_css_class('active')
         else:self.mute.remove_css_class('active')
     def toggle_mute(self):
@@ -181,21 +189,6 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing,St
         self.update_speaker()
     def volume_changed(self,w):
         self.prefs['volume']=int(w.get_value());self.player.set('volume',self.prefs['volume']);self.update_speaker()
-    def key(self,ctl,key,code,state):
-        if key==Gdk.KEY_Escape and self.mini:self.picture();return True
-        if key==Gdk.KEY_Escape and self.full:self.fullscreen();return True
-        focus=self.win.get_focus()
-        if not self.full and isinstance(focus,Gtk.Editable):return False
-        if key in (Gdk.KEY_m,Gdk.KEY_M) and not state&(Gdk.ModifierType.CONTROL_MASK|Gdk.ModifierType.ALT_MASK):
-            self.toggle_mute();return True
-        if state&Gdk.ModifierType.CONTROL_MASK and key==Gdk.KEY_a and self.rows and not self.full:
-            self.mark_mode=True;self.marked.update({r[0]:r[1] for r in self.rows});self.sync_marks();return True
-        if key==Gdk.KEY_Escape and self.mark_mode:self.select_toggle();return True
-        if not self.playing:return False
-        if self.viewing_key(key,state):return True
-        if key in (Gdk.KEY_f,Gdk.KEY_F) and not state&Gdk.ModifierType.CONTROL_MASK:self.fullscreen();return True
-        if key==Gdk.KEY_space:self.pause();return True
-        return False
     def schedule(self):
         if self.loaded and not self.busy:
             jobs=due(self.last_try,self.prefs['hours'],time.time())
@@ -227,7 +220,15 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing,St
         return dict(mode=self.mode,group=self.group,page=self.page,term=self.search.get_text(),last=self.last,
                     y=self.view.get_vadjustment().get_value(),filter=self.filter.get_text(),gstart=self.gstart,
                     gy=self.gscroll.get_vadjustment().get_value(),guide=self.guide)
+    def save_dimensions(self):
+        if self.mini or self.full:return
+        self.write('size',list(self.win.get_default_size()))
+        self.write('maximized',self.win.is_maximized())
+        if self.playing and self.split.get_position()>150:
+            self.write('guide_width' if self.guide else 'list_width',self.split.get_position())
+
     def snapshot(self):
+        self.save_dimensions()
         if self.loaded and self.prefs['remember']:self.write('session',self.session())
         self.write('options',self.prefs)
         return True
@@ -296,6 +297,7 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing,St
             self.zap+=1;self.zap_target=None
             self.anchor=None;self.searching=self.search.get_text();self.update(0)
     def toggle_guide(self):
+        self.save_dimensions()
         self.guide=not self.guide;self.offset=0
         self.layout();self.update(self.page,True)
     def interval_change(self,w,*_):
@@ -338,13 +340,14 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing,St
             if self.playing and self.playing[0]==k:style(line,'on')
             star=button('★' if fav else '☆',lambda a=k,b=fav:self.favourite(a,b),'flat','Remove favourite' if fav else 'Add favourite')
             style(star,'star' if fav else 'emptyStar','compact')
-            text=label(name,'channel',True);text.set_tooltip_text(name+'\nRight-click for alternative streams and guide matching.')
+            number=self.number(k)
+            text=label(f'{number}   {name}' if number else name,'channel',True);text.set_tooltip_text(name+'\nRight-click for alternative streams and guide matching.')
             show=shows.get(k)
             sub=g
             if not self.guide and show:sub+='   ·   Now  '+show[0]+('    /    Next  '+show[6] if show[6] else '')
             desc=label(sub,'muted',True);desc.set_tooltip_text(sub)
             channel=add(box(False,6),star)
-            if self.prefs['logos']:channel.append(self.logos.image(logo,name,self.prefs['logo_size']))
+            if self.prefs['logos']:channel.append(self.channel_logo(k,logo,name))
             titles=add(box(True,2),text,desc);channel.append(titles)
             if self.guide:
                 channel.set_size_request(200,-1);channel.set_hexpand(False)
@@ -353,14 +356,14 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing,St
                     sid,_=insights.remap(self.state,r[0],r[3])
                     if entry:self.show_programme(sid,entry)
                     else:self.listings(r)
-                content=add(box(False,7),channel,timeline(start,show or [],self.prefs['interval']*240,details))
+                content=add(box(False,7),channel,timeline(start,show or [],self.prefs['interval']*240,details,self.starred))
             else:
                 channel.append(style(button('+',lambda r=row:self.manage(r),'flat','Add to custom group'),'compact'))
                 channel.append(style(button('▶',lambda r=row:self.play(r),'flat','Play channel'),'play','compact'))
                 content=channel
             line.set_child(self.quick_row(content,'Channel',k,name))
             line.set_size_request(-1,self.prefs['row_height'])
-            self.row_clicks(line,row)
+            self.row_clicks(line,row);self.channel_drag(line,k)
             self.list.append(line)
         if not rows:self.list.append(label('No channels found. Try another group or search.','muted'))
         self.sync_marks()
@@ -396,10 +399,17 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing,St
     def resume_last(self):self.play(by_key(self.last))
     def controls(self,active):
         for w in (self.stopbtn,self.pausebtn,self.wide,self.infobtn,self.restartbtn,self.minibtn,self.tunebtn):w.set_visible(active)
+        self.toolbar()
         self.now_btn.set_visible(active)
         self.changes_btn.set_visible(not active)
         self.resume.set_visible(not active and bool(self.last))
         self.pausebtn.set_label('Pause')
+    def toolbar(self):
+        for w,key in [(self.restartbtn,'restart'),(self.infobtn,'info'),(self.minibtn,'mini')]:
+            w.set_visible(bool(self.playing) and self.prefs['show_'+key])
+        self.volume.set_visible(self.prefs['show_volume'])
+        self.refresh_seek()
+
     def layout(self):
         active=bool(self.playing)
         self.screen.set_visible(active)
@@ -408,7 +418,7 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing,St
         self.summary.set_visible(not active)
         self.show_sidebar(not active)
         if active:
-            self.split.set_position(720 if self.guide else 410)
+            self.split.set_position(self.read('guide_width' if self.guide else 'list_width',720 if self.guide else 410))
             self.screen.set_size_request(200,-1)
     def show_sidebar(self,visible):
         self.side.set_visible(visible)
@@ -466,6 +476,8 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing,St
             return
         if self.manual_switch:
             self.primary=row[0];self.tried={row[0]};self.breaks=[]
+        self.save_dimensions()
+        self.flush_quality()
         self.play_group=self.next_group
         self.playing=row;self.track.set_text(row[1]);self.next_guide=0;self.reveal()
         self.controls(True);self.layout();self.player.play(url,row[4].split("/")[0] if row[4].startswith("xc:") else self.account);self.player.area.grab_focus()
@@ -493,6 +505,8 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing,St
             return False
         GLib.timeout_add_seconds(4,refresh_meter)
     def stop(self):
+        self.flush_quality()
+        self.save_dimensions()
         self.resolving=False;self.request+=1
         if self.mini:self.picture()
         if self.full:self.fullscreen()
@@ -505,6 +519,7 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing,St
         self.controls(False);self.layout();self.detail.set_text('Stopped')
         self.update(self.page,True)
     def close(self,*_):
+        self.flush_quality()
         if self.mini:
             self.write('mini_size',list(self.win.get_default_size()))
             # Let the desktop finish unloading the temporary KWin script.

@@ -1,11 +1,30 @@
-# Relay IPTV v0.6.0
+# Relay IPTV v0.7.0
 
 Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG-TS channels in the main window. It uses libmpv for rendering, FFmpeg for timestamp correction and curl for the stream connection. It uses the first video track and passes through compatible audio and subtitle tracks. HLS playlists, DRM, catch-up and on-demand libraries are outside this version’s playback support.
 
-## New in v0.6
+## New in v0.7
+
+### Timeshift and RAM
+
+Press **Space** to pause or resume. Use **J** to rewind 30 seconds, **K** to advance 30 seconds, or drag the timeline. **End** or **Go Live** resumes near the newest available frames while keeping the normal playback buffer. The left time shows available history. The right time shows your delay relative to live. The timeline appears when MPV has a seekable range. Reconnecting, restarting or changing streams clears it.
+
+**Settings → Timeshift** offers Off, 5, 15, 30 and 60 minutes. The default is 5 minutes with a 1 GiB packet budget. Changes apply on the next stream load. A 60-minute window at 8 Mb/s needs about 3.35 GiB plus packet overhead. The budget covers forward and backward packets. Decoder, GPU and application memory are separate. Higher bitrates can shorten history. During a long pause the paused position advances as the window fills.
+
+Relay explicitly disables MPV disk caching. curl and FFmpeg pass data through pipes, and rewind uses the same connection and MPV RAM cache. **Settings → Diagnostics** shows the actual disk-cache flag and packet memory. The operating system controls swap. Settings, channel and guide databases, numeric measurements and backups are persistent. Downloaded artwork uses a separate RAM cache by default. **Settings → Channels → Manage logos → Clear cache** removes previous downloaded files. Custom logos use links to local files.
+
+### Library and viewing
+
+- **F1** opens searchable shortcuts. Click a binding, press its replacement and save. Conflicts are flagged. Esc cancels capture. Restore defaults resets the draft. Keyboard shortcuts apply in the main window outside text editing, with arrow keys scoped to video focus or full screen.
+- **Ctrl+,** opens Settings. Use Appearance for dark, OLED black or light, four accent colours, interface scale and layout. Toolbar controls which player buttons and timeline appear. Relay remembers window size, maximisation and separate channel and guide divider positions.
+- **Settings → Channels** chooses provider, alphabetical, channel number or custom ordering. Right-click a channel to set a number. Drag a channel onto another to insert before it. Use Select to drag a block, or choose Edit selected → Move to top. Manual moves switch to custom order and turn off favourite pinning. The order applies across groups. Recent retains chronological sorting. Numbers and custom order survive refresh for matching stream IDs and are included in portable backups.
+- **Manage logos** searches names and filters missing and custom images. Missing includes empty sources, failed downloads seen in this session and missing local overrides. Choose a local image up to 8 MiB or refresh a provider logo. Reset removes a local link. Shortcut bindings, logo links, programme favourites and quality history stay on this computer.
+- **TV guide → Search guide** offers On now, Next hour, Sports and Favourites. Search checks titles and descriptions. Sports uses title and category keywords. Star a programme to highlight the same title across the guide. Manage reminders from Explore programmes and set the notice period under **Settings → TV guide**.
+- **Channel health** shows 24 hours, 7 days, 30 days or all-time measurements. The new periods begin with v0.7 and use one-minute aggregates. Playback time and buffering duration use roughly one-second samples. Select a channel to compare approved alternatives and similar names. A recommendation needs at least 60 samples per candidate and two eligible versions. The score divides playing samples by total samples plus interruptions. Recommendations never change the approved failover order.
+
+## Features from v0.6
 
 - Press **P** or use **▣** while watching. Resize the small window as usual. Double-click the video, press **P** or click **Return** to restore the previous view. The same video surface and stream stay open. On Plasma 6, Relay uses qdbus6 and a temporary KWin script scoped to its process and window title to keep the player above other windows. If unavailable, use your window manager’s Keep Above command.
-- Open the playback gear beside **Info** or **Settings → Playback profiles and tracks**. Balanced starts at 10 seconds, Maximum stability at 30 seconds with adaptive buffering, and Low latency at 2 seconds. Change a value for Custom. Adaptive buffering raises the target by five seconds per sustained stall up to 60 seconds, resetting on a new channel. Buffer targets apply on load and rebuffer. Decoder, deinterlacing, video sync, aspect and audio delay can be changed during playback. Audio and subtitle choices appear for compatible tracks in the current stream and reset on reload.
+- Open the playback gear beside **Info** or **Settings → Playback → Playback profiles and tracks**. Balanced starts at 10 seconds, Maximum stability at 30 seconds with adaptive buffering, and Low latency at 2 seconds. Change a value for Custom. Adaptive buffering raises the target by five seconds per sustained stall up to 60 seconds, resetting on a new channel. Buffer targets apply on load and rebuffer. Decoder, deinterlacing, video sync, aspect and audio delay can be changed during playback. Audio and subtitle choices appear for compatible tracks in the current stream and reset on reload.
 - **I** opens the expanded video, audio and performance panel. Frame totals estimate rendered frame updates plus MPV output drops for the current connection. The percentage uses that total. Live health follows playback state and flags less than two seconds of available buffer.
 - Selecting the active stream again preserves playback and pause. Use **R** or **↻** beside Stop to deliberately restart. The adjustable 200 ms switch delay combines rapid requests before the provider release delay starts. Enable Stop confirmation in Playback. **↶** recalls the last watched channel in a group when session memory is enabled. Use **Recent** in full screen to browse the last 16 channels.
 - **Settings → Providers** shows subscription information when Xtream supplies it, including expiry in local time, remaining days rounded up and library update times. Optional reminders run while Relay is open. Only the closest applicable threshold is sent, once per expiry date and threshold.
@@ -17,14 +36,14 @@ Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG
 
 Right-click a channel and choose **Alternative streams**. Add a suggestion or search for another channel, arrange the list with the arrows, then choose **Save order**. An empty list disables switching for that channel. Name matching removes common resolution markers. When at least 60 samples are available, suggestions with measurements are ordered by playing time relative to total samples and interruptions. Only the saved order controls playback.
 
-Under **Settings → Failover, health & appearance**, choose the number of interruptions in five minutes required to switch (default two). An interruption means the freeze timeout or disconnection threshold was reached. Short buffering events alone do not switch channels. Keep reconnects enabled for thresholds above one. Relay closes the current stream first, honours the release delay and checks account usage before each attempt. A full account blocks playback. Each saved alternative is tried at most once per tuning session. Manually selecting a different channel starts a new session.
+Under **Settings → Playback**, choose the number of interruptions in five minutes required to switch (default two). An interruption means the freeze timeout or disconnection threshold was reached. Short buffering events alone do not switch channels. Keep reconnects enabled for thresholds above one. Relay closes the current stream first, honours the release delay and checks account usage before each attempt. A full account blocks playback. Each saved alternative is tried at most once per tuning session. Manually selecting a different channel starts a new session.
 
 **Channel health** uses only playback sessions. Playing percentage is the fraction of roughly one-second samples in which the video clock advanced. Paused time, initial buffering and retry delays are excluded. Interruptions are counted separately and can include failed starts. Bitrate is averaged from available FFmpeg samples. This is a local viewing record, not a measurement of provider uptime. Turn off collection in Settings. Health history and reminders stay on this machine.
 
 ### Programme guide
 
 - Click a programme to see its description, category and artwork when the XMLTV source supplies them. Click the channel name to tune. Green indicates sport, blue news, rose movies and amber children's programmes. A vertical marker shows the current time.
-- **TV guide → Search guide** searches current and upcoming programme titles across XMLTV stations. It shows up to 100 matches in source schedule time. Choose a future programme to set or cancel a reminder. Leave Relay running for KDE notifications about one minute before the start.
+- **TV guide → Search guide** searches current and upcoming programme titles across XMLTV stations. Results use source schedule time and appear in pages of 60. Choose a future programme to set or cancel a reminder. Leave Relay running for KDE notifications at the configured lead time.
 - Click **Match guide…** or right-click a channel and choose **Guide & matching**. Search station names or IDs, select the match, set a time shift in minutes and save. A positive shift moves programmes later. Matching and offsets apply to channel listings, programme details and the full-screen banner. Global search uses the original station times.
 - Choose 30, 60 or 120 minutes per column. Each view spans four columns. Refresh XMLTV once to populate the new fields if using an older local guide.
 
@@ -33,7 +52,7 @@ Under **Settings → Failover, health & appearance**, choose the number of inter
 - **Filters** combines a label-based resolution, provider country and language tags, required words and excluded words. Quality is inferred from names without opening any streams. Country and language use the provider's metadata or exact group tags. Missing information can prevent matches. Name a filter and choose **Save & apply**. Reopen Filters to edit, delete or apply it again after refresh. Unnamed searches use the Quick filter slot.
 - **Select** enables multi-selection. Ctrl-click toggles a channel, Shift-click extends within the page, and Ctrl+A selects the page outside text fields. Selections can span pages. Choose **Edit selected** to add a group, hide or show channels, or replace text in their names. Esc clears selection. Individual hiding can require confirmation in Settings.
 - **Changes** compares the latest successful refresh against the previous import of the same source. It lists added, removed and changed streams, plus new and removed groups. A stream URL change can appear as a removal and addition. No original URLs enter the comparison report. Notification delivery depends on KDE settings.
-- Set a layout preset, font size, minimum row height and logo size under **Settings → Failover, health & appearance**. Jump to any page using the page number, or select **◎** during playback to locate the playing channel. Scrollbars occupy their own space beside the list.
+- Set a layout preset, font size, minimum row height and logo size under **Settings → Appearance**. Jump to any page using the page number, or select **◎** during playback to locate the playing channel. Scrollbars occupy their own space beside the list.
 
 ## Provider connection limits
 
@@ -61,6 +80,8 @@ Move the pointer to show the controls. They and the cursor hide after 3.5 second
 | --- | --- |
 | P | Toggle picture-in-picture |
 | R | Restart the current stream |
+| F1 / Ctrl+, | Shortcuts / Settings |
+| J / K / End | Back 30 seconds / forward 30 seconds / Go Live |
 | I | Toggle live stream information |
 | ↑ / ↓ | Next / previous channel in the current results, including across pages |
 | ← / → | Lower / raise volume by five points |
@@ -89,7 +110,7 @@ On another machine, add the same provider or playlist before restoring. Saved co
 
 Open **Sources → Xtream Codes**. Enter the provider base URL including the scheme and port, username and password. Prefer HTTPS. Tick the XMLTV option to replace the guide, or leave it unticked to retain the existing guide. **M3U & XMLTV** accepts local files and HTTP(S) URLs. A successful import replaces the active library for that source. Failed imports leave the previous database in place.
 
-Refresh reloads both saved sources. Automatic updates check the active Xtream account and its matching guide while Relay is running, including at startup. The interval defaults to 24 hours. Set it to 0 to disable. With automatic updates enabled, Relay requests missing Xtream channel and guide metadata on upgrade. Local M3U users should refresh once. Logo caching uses only pages you browse, keeps scaled images for a week and periodically trims to 3,000 files. Missing images show initials. Disable downloads in Settings.
+Refresh reloads both saved sources. Automatic updates check the active Xtream account and its matching guide while Relay is running, including at startup. The interval defaults to 24 hours. Set it to 0 to disable. With automatic updates enabled, Relay requests missing Xtream channel and guide metadata on upgrade. Local M3U users should refresh once. Optional disk logo caching keeps scaled images for a week and periodically trims to 3,000 files. Missing images show initials. Disable downloads in Settings.
 
 Settings also controls hardware decoding, initial buffer (10 seconds) and freeze timeout (15 seconds). A stalled playback clock or disconnected stream triggers up to three reconnects with increasing delays. Intentional pauses suspend detection. A minute of healthy playback resets the retry count. Use R to restart manually, or select the channel again after a terminal failure.
 

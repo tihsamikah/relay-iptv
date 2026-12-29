@@ -1,0 +1,135 @@
+"""Shared keyboard bindings and RAM timeshift controls."""
+from gi.repository import Gtk,Gdk,GLib
+from widgets import add,box,button,label,scroll,style
+
+KEYS={
+ 'General':{'Shortcuts':'F1','Settings':'<Control>comma','Find channels':'<Control>f','Select page':'<Control>a','Mute':'m'},
+ 'Playback':{'Pause / resume':'space','Restart stream':'r','Stream information':'i','Full screen':'f',
+             'Picture in picture':'p','Previous channel':'l','TV guide':'g'},
+ 'Timeshift':{'Rewind 30 seconds':'j','Forward 30 seconds':'k','Go live':'End'},
+ 'Video focus or full screen':{'Next channel':'Up','Channel back':'Down','Volume up':'Right','Volume down':'Left'}}
+BINDINGS={key:Gtk.accelerator_name(*Gtk.accelerator_parse(v)[1:]) for actions in KEYS.values() for key,v in actions.items()}
+
+
+def display(key):
+    return Gtk.accelerator_get_label(*Gtk.accelerator_parse(key)[1:])
+
+
+def combo(key,state):
+    return Gtk.accelerator_name(Gdk.keyval_to_lower(key),state & Gtk.accelerator_get_default_mod_mask())
+
+
+def duration(seconds):
+    m,s=divmod(round(max(0,seconds)),60)
+    return f'{m:02}:{s:02}'
+
+
+class Controls:
+    def shortcuts(self):
+        d,p=self.dialog('Keyboard shortcuts',550,620)
+        find=Gtk.SearchEntry(placeholder_text='Find an action or key')
+        note=label('Click a key, then press its replacement. Esc cancels.','muted')
+        items=box(True,5);rows=[];pending=[]
+        draft=self.bindings.copy()
+        def refresh(*_):
+            term=find.get_text().casefold()
+            for section,heading,group in rows:
+                visible=False
+                for name,line,b in group:
+                    key=display(draft[name])
+                    b.set_label('Press a key…' if name in pending else key)
+                    match=term in f'{section} {name} {key}'.casefold()
+                    line.set_visible(match);visible |= match
+                heading.set_visible(visible)
+        def choose(name):
+            pending[:]=[name];refresh()
+        for section,actions in KEYS.items():
+            heading=label(section.upper(),'cap');heading.set_margin_top(8);items.append(heading)
+            group=[];rows.append((section,heading,group))
+            for name in actions:
+                b=button('',lambda n=name:choose(n));b.set_size_request(120,-1)
+                line=add(box(False,8),label(name,'',True),b)
+                group.append((name,line,b));items.append(line)
+        def capture(ctrl,key,code,state):
+            if not pending:return False
+            if key==Gdk.KEY_Escape:
+                pending.clear();refresh();return True
+            if Gdk.keyval_name(key) in ('Shift_L','Shift_R','Control_L','Control_R','Alt_L','Alt_R','Super_L','Super_R'):return True
+            value=combo(key,state)
+            conflict=next((k for k,v in draft.items() if v==value and k!=pending[0]),None)
+            if conflict:note.set_text('Already assigned to '+conflict);return True
+            if key in (Gdk.KEY_Return,Gdk.KEY_Tab,Gdk.KEY_KP_Enter) or not Gdk.keyval_name(key):
+                note.set_text('Reserved for navigation. Choose another key.');return True
+            draft[pending.pop()]=value;note.set_text('Choose Save to apply your bindings.');refresh();return True
+        ctl=Gtk.EventControllerKey();ctl.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        ctl.connect('key-pressed',capture);d.add_controller(ctl)
+        def reset():
+            draft.update(BINDINGS);pending.clear();refresh()
+        def save():
+            self.bindings=draft;self.write('bindings',draft);self.key_hints();d.close()
+        find.connect('search-changed',refresh)
+        add(p,find,note,scroll(items),label('Esc exits a view or cancels editing. Enter confirms an edit or search.','muted'),
+            add(box(False,8),button('Restore defaults',reset),label('','',True),button('Cancel',d.close),button('Save',save,'primary')))
+        refresh();d.present()
+
+    def key_hints(self):
+        self.update_speaker()
+        self.search.set_placeholder_text('Search channels   ·   '+display(self.bindings['Find channels']))
+        for w,name in [(self.wide,'Full screen'),(self.minibtn,'Picture in picture'),(self.infobtn,'Stream information'),(self.restartbtn,'Restart stream')]:
+            w.set_tooltip_text(name+'  ·  '+display(self.bindings[name]))
+        self.stats_title.set_text('STREAM INFORMATION    /    '+display(self.bindings['Stream information']))
+
+    def key(self,ctl,key,code,state):
+        if key==Gdk.KEY_Escape and (self.mini or self.full):
+            (self.picture if self.mini else self.fullscreen)();return True
+        value=combo(key,state)
+        name=next((k for k,v in self.bindings.items() if v==value),None)
+        if name=='Shortcuts':self.shortcuts();return True
+        if isinstance(self.win.get_focus(),Gtk.Editable):return False
+        if key==Gdk.KEY_Escape and self.mark_mode:self.select_toggle();return True
+        if name=='Select page' and self.rows and not (self.full or self.mini):
+            self.mark_mode=True;self.marked.update({r[0]:r[1] for r in self.rows});self.sync_marks();return True
+        actions={'Mute':self.toggle_mute,'Settings':self.options}
+        if not (self.full or self.mini):actions['Find channels']=self.search.grab_focus
+        if self.playing:
+            actions.update({'Full screen':self.fullscreen,'Pause / resume':self.pause,
+                'Picture in picture':self.picture,'Restart stream':self.restart,'Stream information':self.toggle_stats,
+                'TV guide':self.open_guide,'Previous channel':self.last_channel,
+                'Go live':lambda:self.seek(None),'Rewind 30 seconds':lambda:self.seek(-30),
+                'Forward 30 seconds':lambda:self.seek(30)})
+            if self.full or self.player.area.has_focus():
+                actions.update({'Next channel':lambda:self.step(1),'Channel back':lambda:self.step(-1),
+                    'Volume up':lambda:self.adjust_volume(5),'Volume down':lambda:self.adjust_volume(-5)})
+        if name not in actions:return False
+        actions[name]();return True
+
+    def seek(self,delta):
+        span=self.player.seek_range()
+        if not span:return
+        self.player.seek_to(span[2] if delta is None else span[1]+delta,delta is None)
+        self.pausebtn.set_label('Play' if self.player.paused else 'Pause')
+        self.reveal()
+
+    def seek_bar(self):
+        scale=Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL,0,1,1)
+        scale.set_hexpand(True);scale.set_draw_value(False)
+        start=label('','num');lag=label('','live')
+        row=add(box(False,8),button('−30 s',lambda:self.seek(-30),'compact'),start,scale,lag,
+                button('+30 s',lambda:self.seek(30),'compact'),button('Go Live',lambda:self.seek(None),'compact'))
+        row.set_margin_start(10);row.set_margin_end(10);row.set_margin_top(5)
+        def drag(_,kind,value):
+            self.player.seek_to(value);self.reveal();return True
+        scale.connect('change-value',drag)
+        row.set_visible(False);self.seek_bars.append((row,start,scale,lag))
+        return row
+
+    def refresh_seek(self):
+        span=self.player.seek_range() if self.playing and self.prefs['show_seek'] else None
+        for row,start,scale,lag in self.seek_bars:
+            row.set_visible(bool(span))
+            if not span:continue
+            a,pos,b=span
+            start.set_text('−'+duration(b-a))
+            scale.set_range(a,max(a+1,b));scale.set_value(min(b,max(a,pos)))
+            lag.set_text('LIVE' if b-pos<2 and not self.player.paused else '−'+duration(b-pos))
+            row.set_tooltip_text(f'RAM only · {self.player.budget} MiB packet budget · {duration(b-a)} available')

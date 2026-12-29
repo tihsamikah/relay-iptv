@@ -31,11 +31,11 @@ class Station:
 
     def remind(self):
         now=int(time.time())
-        due=self.state.execute('select station,start,title from reminders where start<=?',(now+60,)).fetchall()
+        due=self.state.execute('select station,start,title from reminders where start<=?',(now+self.prefs["lead"]*60,)).fetchall()
         for station,start,title in due:
             if start>now-120:self.announce('Programme reminder',f'{clock(start)}  ·  {title}  ·  {station}')
         if due:
-            with self.state:self.state.execute('delete from reminders where start<=?',(now+60,))
+            with self.state:self.state.execute('delete from reminders where start<=?',(now+self.prefs["lead"]*60,))
         return True
 
     def show_programme(self,station,show):
@@ -46,11 +46,17 @@ class Station:
         if art and self.prefs['logos']:p.append(self.logos.image(art,title,140))
         details=scroll(multiline(description or 'No description supplied.'))
         details.set_min_content_height(145);p.append(details)
+        def star():
+            self.starred.symmetric_difference_update({title.casefold()})
+            self.write('starred',sorted(self.starred));paint();self.update(self.page,True)
+        def paint():
+            favourite.set_label('★  Favourite programme' if title.casefold() in self.starred else '☆  Add to favourites')
+        favourite=button('',star);paint();p.append(favourite)
         if start>time.time():
             key=(station,start,title)
             def redraw():
                 saved=self.state.execute('select 1 from reminders where station=? and start=? and title=?',key).fetchone()
-                reminder.set_label('Cancel reminder' if saved else 'Remind me one minute before')
+                reminder.set_label('Cancel reminder' if saved else f'Remind me {self.prefs["lead"]} min before')
                 return saved
             def toggle():
                 with self.state:
@@ -61,32 +67,60 @@ class Station:
             redraw();add(p,reminder,label('Keep Relay open to receive KDE notifications.','muted'))
         p.append(button('Close',d.close));d.present()
 
+    def reminder_page(self):
+        d,p=self.dialog('Programme reminders',570,480)
+        items=box(True,6)
+        add(p,label(f'Notify {self.prefs["lead"]} min before each programme while Relay is open.','muted'),scroll(items))
+        def cancel(row):
+            with self.state:self.state.execute('delete from reminders where station=? and start=? and title=?',row)
+            render()
+        def render():
+            clear(items)
+            for row in self.state.execute('select * from reminders order by start'):
+                station,start,title=row
+                items.append(add(box(False,6),add(box(True,3),label(title,'channel',True),
+                    label(clock(start)+'   ·   '+station,'muted',True)),button('Remove',lambda r=row:cancel(r))))
+            if not items.get_first_child():items.append(label('No upcoming reminders.','muted'))
+        render();d.present()
+
     def programme_search(self):
-        d,p=self.dialog('Search the guide',610,570)
-        field=Gtk.SearchEntry(placeholder_text='Search titles across all guide stations')
+        d,p=self.dialog('Explore programmes',700,600)
+        field=Gtk.SearchEntry(placeholder_text='Search titles and descriptions',hexpand=True)
+        mode=Gtk.DropDown.new_from_strings(['All upcoming','On now','Next hour','Sports','Favourites'])
         results=box(True,4)
         status=label('','muted',True)
         generation=0
-        def render(seq,rows):
+        def render(seq,rows,page):
             if seq!=generation:return
             clear(results)
-            status.set_text(f'{len(rows)} results   ·   First 100 upcoming listings in guide time' if rows else 'No matching programmes. Try refreshing the guide.')
-            for station,*show in rows:
+            status.set_text(f'Guide time   ·   Page {page+1}' if rows else 'No matching programmes.')
+            if page:results.append(button('Previous',lambda:search(page=page-1)))
+            for station,*show in rows[:60]:
                 b=button('',lambda s=station,x=show:self.show_programme(s,x),'flat')
-                b.set_child(add(box(True,3),label(show[0],'channel',True),label(clock(show[1])+'   ·   '+station+'   '+show[4],'muted',True)))
+                star='★   ' if show[0].casefold() in self.starred else ''
+                b.set_child(add(box(True,3),label(star+show[0],'channel',True),label(clock(show[1])+'   ·   '+station+'   '+show[4],'muted',True)))
                 results.append(b)
-        def search(*_):
+            if len(rows)>60:results.append(button('More',lambda:search(page=page+1)))
+        def search(*_,page=0):
             nonlocal generation
-            generation+=1;seq=generation;word=field.get_text()
+            generation+=1;seq=generation;word=field.get_text();view=mode.get_selected()
+            favourites=set(self.starred)
             status.set_text('Searching…')
             def run():
                 rows=[]
                 if (ROOT/'guide.db').exists():
-                    with contextlib.closing(db('guide')) as c:rows=insights.find_programmes(c,word,int(time.time()))
-                later(render,seq,rows)
+                    with contextlib.closing(db('guide')) as c:
+                        c.set_progress_handler(lambda:int(seq!=generation),5000)
+                        try:rows=insights.discover(c,word,int(time.time()),view,favourites,page*60)
+                        except Exception:
+                            if seq!=generation:return
+                            raise
+                later(render,seq,rows,page)
             background(run)
-        field.connect('search-changed',search)
-        add(p,field,status,scroll(results));search();d.present()
+        field.connect('search-changed',search);mode.connect('notify::selected',search)
+        d.connect('notify::is-active',lambda w,*_:search() if w.is_active() else None)
+        add(p,add(box(False,8),field,mode),add(box(False,8),status,button('Reminders',self.reminder_page)),scroll(results))
+        search();d.present()
 
     def listings(self,row):
         key,name,_,orig,*_=row
@@ -138,7 +172,7 @@ class Station:
         if not self.playing or getattr(self,"resolving",False):return False
         key=self.playing[0]
         if self.prefs['measure']:
-            insights.sample(self.state,key,int(event=='playing'),int(event=='stalled'),int(event=='failure'),rate)
+            self.log_quality(key,event,rate)
         if event!='failure':return False
         self.event('Stream interrupted')
         self.breaks=[t for t in self.breaks if time.monotonic()-t<300]+[time.monotonic()]
@@ -155,27 +189,6 @@ class Station:
 
     def health_text(self,k):
         return insights.describe(self.state.execute('select good,stalled,failures,bits,samples from health where k=?',(k,)).fetchone())
-
-    def health_dialog(self):
-        if not self.loaded:return
-        d,p=self.dialog('Channel health',640,525)
-        add(p,label('Playback samples only   ·   Paused time and initial buffering are excluded.','muted'),
-            label('Interruptions count disconnects or freezes that reach the timeout.','muted'))
-        items=box(True,4);p.append(scroll(items))
-        def draw(page=0):
-            clear(items)
-            records=self.state.execute('select * from health order by good+stalled desc limit 51 offset ?',(page*50,)).fetchall()
-            if not records:items.append(label('No measurements yet. Watch a channel to start.','muted'))
-            if page:items.append(button('Previous',lambda:draw(page-1)))
-            with contextlib.closing(db('channels')) as c:
-                for k,*metrics in records[:50]:
-                    row=c.execute('select name from ch where k=? limit 1',(k,)).fetchone()
-                    if not row:continue
-                    b=button('',lambda key=k:self.alternatives(by_key(key)),'flat')
-                    b.set_child(add(box(True,2),label(row[0],'channel',True),label(insights.describe(metrics),'muted',True)))
-                    items.append(b)
-            if len(records)>50:items.append(button('More',lambda:draw(page+1)))
-        draw();d.present()
 
     def alternatives(self,row):
         if not row:return

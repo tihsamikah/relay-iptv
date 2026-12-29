@@ -1,3 +1,14 @@
+# Relay IPTV 0.7 checklist
+
+- [x] Add an in-app Keyboard Shortcuts page listing every shortcut, grouped by task. Show when a shortcut depends on full screen, video focus or another mode.
+
+- [x] RAM timeshift and a live memory readout.
+- [x] Custom ordering, numbering, pinning and bulk moves.
+- [x] Programme discovery, favourite titles and reminder management.
+- [x] Logo manager with optional local overrides.
+- [x] Quality history and alternative comparisons.
+- [x] Sidebar settings, themes, scaling, toolbar and layout memory.
+
 # Relay IPTV 0.6 checklist
 
 - [x] Single-session picture-in-picture.

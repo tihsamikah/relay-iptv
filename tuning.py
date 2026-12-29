@@ -27,3 +27,11 @@ def migrate(options):
     if 'decoder' not in options and not options.get('hardware',True):
         options['decoder']=2
     return options
+
+WINDOWS=(0,5,15,30,60)
+BUDGETS=(256,512,1024,2048,4096,8192)
+LIMITS.update(window=(0,4),ram=(0,5),theme=(0,2),accent=(0,3),scale=(80,130),
+              lead=(1,60),sort=(0,3))
+DEFAULTS.update(window=1,ram=2,theme=0,accent=0,scale=100,lead=5,sort=0,
+                pin=False,disk_logos=False,show_restart=True,show_info=True,
+                show_mini=True,show_volume=True,show_seek=True)
