@@ -41,3 +41,9 @@ LIMITS.update(pad_before=(0,60),pad_after=(0,60),back=(5,300),forward=(5,300),
 DEFAULTS.update(pad_before=0,pad_after=0,back=30,forward=30,hud_seconds=5,
                 detect_seconds=30,black=False,freeze=False,audio_loss=False,
                 tray=True,hide_close=False,only_favourites=False,large_hud=True)
+
+LIMITS.update(guide_days=(0,365),rank_by=(0,5),quota=(0,100000),warn_gb=(0,500),
+              keep_days=(1,3650),backup_hours=(0,720),backup_keep=(1,365))
+DEFAULTS.update(guide_days=0,rank_by=0,quota=0,warn_gb=2,keep_days=30,
+                backup_hours=0,backup_keep=10,nav_recent=True,nav_fav=True,
+                nav_sources=True,nav_tools=True,include_logos=False)

@@ -16,6 +16,8 @@ def settings():
         create table if not exists favsets(name text primary key,icon integer,colour integer);
         create table if not exists favitems(name text,k text,rank integer,primary key(name,k));
         create index if not exists favsort on favitems(name,rank);
+        create table if not exists folded_channels(k text primary key,preferred text);
+        create table if not exists seen_video(k text primary key,height integer,fps real,rate real,lang text);
         create table if not exists positions(k text primary key,n integer);
         create table if not exists numbers(k text primary key,n integer unique);
         create table if not exists artwork(k text primary key,path text);
@@ -83,7 +85,7 @@ def programmes(f,stations):
             try:
                 icon=node.find('icon')
                 yield (node.attrib['channel'],stamp(node.attrib['start']),stamp(node.attrib['stop']),
-                       node.findtext('title') or '',(node.findtext('desc') or '')[:8000],
+                       node.findtext('title') or '',' · '.join(filter(None,(node.findtext('episode-num'),node.findtext('sub-title'),node.findtext('desc'))))[:8000],
                        node.findtext('category') or '',icon.get('src','') if icon is not None else '')
             except (ValueError,KeyError):pass
             node.clear()
@@ -100,7 +102,7 @@ def records(kind,path,login,stations):
     with source(path) as f:
         yield playlist(f,path) if kind=='channels' else programmes(f,stations)
 
-def build(kind,path,report=lambda n:None,login=None):
+def build(kind,path,report=lambda n:None,login=None,destination=None):
     assert kind in ('channels','guide')
     fd,tmp=tempfile.mkstemp(dir=ROOT)
     os.close(fd)
@@ -122,7 +124,7 @@ def build(kind,path,report=lambda n:None,login=None):
             if not count:raise ValueError()
             if channels:
                 c.executescript('create index names_idx on ch(fold);create index groups_idx on ch(g);create index key_idx on ch(k);create table groups as select g,count(*) n from ch group by g order by g collate nocase;')
-                prev=info('channels')
+                prev=info('channels') if destination is None else None
                 insights.compare(c,ROOT/'channels.db' if prev and prev[0]==path else None)
             else:
                 c.executescript('create index timings on epg(id,start);create index upcoming on epg(start);create table stations(id text primary key,name text);')
@@ -130,7 +132,7 @@ def build(kind,path,report=lambda n:None,login=None):
                 c.execute('insert or ignore into stations select distinct id,id from epg')
             c.execute('insert into info values(?,?,?)',(path,count,time.time()))
             c.commit()
-        os.replace(tmp,ROOT/(kind+'.db'))
+        os.replace(tmp,destination or ROOT/(kind+'.db'))
         return count
     finally:
         Path(tmp).unlink(missing_ok=True)
@@ -147,6 +149,8 @@ def selection(c,mode,group,term):
     if mode=='Recent':sql+='join s.recent r on ch.k=r.k '
     if mode=='Favourites':sql+='join s.fav f on ch.k=f.k '
     args=[];filters=[]
+    from catalog import perspective
+    perspective(c,columns,mode,filters,args)
     if mode=='Hidden':filters.append('ch.k in (select k from s.excluded)')
     if mode in ('Added','Changed'):
         if c.execute("select 1 from sqlite_master where name='changes'").fetchone():
@@ -181,6 +185,8 @@ def selection(c,mode,group,term):
     for word in term.casefold().split()[:12]:
         filters.append('(instr(ch.fold,?)>0 or ch.k in (select k from s.aliases where instr(folded(title),?)>0))')
         args.extend((word,word))
+    if mode=='Duplicates' and 'variant' in columns:
+        filters.append("ch.variant!='' and ch.variant in (select variant from ch group by variant having count(distinct k)>1)")
     if filters:sql+='where '+' and '.join(filters)
     saved=c.execute("select value from s.prefs where key='options'").fetchone()
     opts=json.loads(saved[0]) if saved else {}
@@ -189,7 +195,8 @@ def selection(c,mode,group,term):
         'coalesce((select n from s.positions where k=ch.k),2147483647),ch.rowid']
     pin='exists(select 1 from s.fav where k=ch.k) desc,' if opts.get('pin') else ''
     order=' order by '+pin+ordering[opts.get('sort',0)]
-    if mode=='Duplicates':
+    if mode=='Duplicates' and 'variant' in columns:order=' order by ch.variant,ch.name'
+    elif mode=='Duplicates':
         sql+=' and ch.fold in (select ch.fold'+sql+' group by ch.fold having count(*)>1)'
         args=args+args
         order=' order by ch.fold,ch.rowid'

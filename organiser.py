@@ -199,7 +199,7 @@ class Organiser:
         search=Gtk.SearchEntry(placeholder_text='Find a group to rename or move')
         group_list=box(True,3)
         add(groups,label('Drag groups to reorder within each section. Changes save immediately.','muted'),
-            add(box(False,6),button('Bulk visibility',manage),button('Duplicates',lambda:jump('Duplicates')),
+            add(box(False,6),button('Bulk visibility',manage),button('Versions',self.versions),
                 button('Hidden channels',lambda:jump('Hidden'))),search,scroll(group_list))
         def draw(start=0):
             while w:=group_list.get_first_child():group_list.remove(w)
@@ -246,17 +246,29 @@ class Organiser:
             from preferences import defaults
             from tuning import migrate
             self.snapshot()
+            if self.playing or self.busy or self.pending_job:raise ValueError()
             portable.restore(self.state,data)
+            import catalog
+            from controls import BINDINGS
+            self.feeds=catalog.read(self.state);self.scope=None;self.sync_feeds()
+            self.jobs=self.read('record_schedule',[])
+            self.starred=set(self.read('starred',[]))
+            self.bindings=BINDINGS|{k:v for k,v in self.read('bindings',{}).items() if k in BINDINGS}
+            self.key_hints()
+            self.group_section.set_expanded(self.read('groups_open',True))
+            self.provider_section.set_expanded(self.read('providers_open',False))
             self.undo_actions.clear();self.update_undo()
             self.prefs.clear();self.prefs.update(defaults|migrate(data['options']))
             self.volume.set_value(self.prefs['volume']);self.update_speaker()
             self.top.set_position(self.prefs['sidebar_width'])
             self.filter.set_text('');self.gstart=0
             self.player.set('mute','yes' if self.prefs['muted'] else 'no')
-            self.player.configure()
+            self.player.profile={};self.player.configure()
+            self.nav_settings();self.toolbar()
             self.read_groups();self.choose('All channels');self.paint_meter();self.appearance();self.count_visibility()
             self.intervals.set_selected((30,60,120).index(self.prefs['interval']))
-            d.close();self.notice.set_text('Preferences restored. Previous settings saved in backups.')
+            d.close()
+            self.rebuild(kinds=['channels','guide'])
         def choose(action):
             if self.busy:
                 result('Wait for the current library update to finish.');return
@@ -277,7 +289,15 @@ class Organiser:
                             except Exception:result('Restore failed. Check the backup file.')
                             confirm_dialog.close()
                         confirm_dialog,b=self.dialog('Replace preferences?')
+                        extras=data.get('extras',{})
+                        prefs=extras.get('prefs',{})
+                        sources=extras.get('feeds',[])
+                        known={(f['kind'],f['ref']) for f in self.feeds}
+                        count=sum((f['kind'],f['ref']) in known for f in sources)
                         add(b,label('This replaces favourites, groups, rules and settings.','channel'),
+                            label(f"{count} of {len(sources)} sources matched   ·   {len(data['tables']['fav'])} favourites"),
+                            label(f"{len(prefs.get('record_schedule',[]))} schedules   ·   {len(prefs.get('series',[]))} series   ·   {len(extras.get('logos',{}))} logos"),
+                            label('Schedules can switch playback. Automatic deletion stays off.' if extras else 'Legacy file without a checksum.','muted'),
                             label('Relay will save your current settings before restoring.','muted'),
                             button('Cancel',confirm_dialog.close),button('Restore',confirm,'primary'))
                         confirm_dialog.present()
@@ -304,6 +324,7 @@ class Organiser:
             label('Includes preferences, favourites, groups, aliases and hide rules.','muted'),
             label('Excludes provider logins, stream URLs, guide data and history.','muted'),
             add(box(False,8),button('Save backup',lambda:choose('save'),'primary'),restore_btn,button('Open backups',folder)),
+            button('Automatic backups and logo options',self.backup_settings),
             label('Stop playback and finish updates before restoring.','muted'),
             label('PLAYABLE M3U','cap'),label('All matching pages   ·   '+self.heading.get_text(),'channel',True),
             label('Contains private stream links that may include your password.','muted'),

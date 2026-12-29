@@ -1,7 +1,19 @@
 # Desktop roadmap
 
-- v0.9 will focus on multiple providers and unified playlists.
 - v1.0 will focus on Arch packaging, updates, stability and documentation.
+
+- Before v1.0, run extended playback tests with a real provider and review peak RAM, interruptions and reconnects.
+
+# Relay IPTV 0.9 checklist
+
+- [x] Multiple independent providers
+- [x] Unified channel library and favourites
+- [x] User-approved channel version grouping
+- [x] Multiple XMLTV sources and guide matching
+- [x] Recording storage controls and series rules
+- [x] Verified scheduled backups and restore preview
+- [x] Resources dashboard and passive stability testing
+- [x] Compact player, sidebar controls and activity history
 
 # Relay IPTV 0.8 checklist
 

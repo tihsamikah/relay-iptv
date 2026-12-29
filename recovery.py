@@ -33,6 +33,8 @@ class Signal:
 
 class Recovery:
     def recovery_event(self,reason):
+        self.incidents+=1
+        self.log_notice("Recovery",reason)
         entries=self.read('recovery_log',[])
         name=self.playing[1] if self.playing else 'Live TV'
         self.write('recovery_log',[[time.time(),name,reason],*entries[:99]])

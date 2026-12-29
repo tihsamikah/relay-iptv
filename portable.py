@@ -9,15 +9,16 @@ import time
 
 import library
 import xtream
+import bundle
 
 TABLES = dict(fav=1, hidden=1, collections=1, members=2, aliases=2, labels=2,
               ordering=3, rules=2, excluded=1)
-EXTRA = dict(favsets=3,favitems=3,positions=2,numbers=2,alternatives=3,matches=3,filters=2)
+EXTRA = dict(folded_channels=2,favsets=3,favitems=3,positions=2,numbers=2,alternatives=3,matches=3,filters=2)
 RANGES = {'threshold':(1,4),'font':(11,20),'interval':(30,120),'logo_size':(18,64),'row_height':(36,100),'buffer':(1,60), 'stall':(5,90), 'hours':(0,168), 'volume':(0,100),
           'sidebar_width':(100,20000)}
 from tuning import LIMITS
 RANGES.update(LIMITS)
-FLAGS = {'black','freeze','audio_loss','tray','hide_close','only_favourites','large_hud','pin','disk_logos','show_restart','show_info','show_mini','show_volume','show_seek','expiry_alerts','adaptive','confirm_stop','measure','confirm_hide','failover','logos','muted','recover','hardware','remember','autoplay'}
+FLAGS = {'nav_recent','nav_fav','nav_sources','nav_tools','include_logos','black','freeze','audio_loss','tray','hide_close','only_favourites','large_hud','pin','disk_logos','show_restart','show_info','show_mini','show_volume','show_seek','expiry_alerts','adaptive','confirm_stop','measure','confirm_hide','failover','logos','muted','recover','hardware','remember','autoplay'}
 
 
 @contextlib.contextmanager
@@ -43,7 +44,9 @@ def check(data):
     for table,rows in extra.items():
         for row in rows:
             if len(row)!=EXTRA[table] or not isinstance(row[0],str):raise ValueError()
-            if table=='favsets':
+            if table=='folded_channels':
+                if not isinstance(row[1],str):raise ValueError()
+            elif table=='favsets':
                 if type(row[1])!=int or type(row[2])!=int or not 0<=row[1]<8 or not 0<=row[2]<6:raise ValueError()
             elif table=='favitems':
                 if not isinstance(row[1],str) or type(row[2])!=int or not 0<=row[2]<2**31:raise ValueError()
@@ -71,6 +74,7 @@ def check(data):
         if set(policy)!={'delay','strict','limit'} or type(policy['strict']) is not bool:raise ValueError()
         if type(policy['delay']) is not int or not 0<=policy['delay']<=30:raise ValueError()
         if type(policy['limit']) is not int or not 1<=policy['limit']<=999:raise ValueError()
+    if 'extras' in data:bundle.validate(data['extras'])
     return data
 
 
@@ -81,7 +85,10 @@ def backup(c,path):
           'policies':{k:json.loads(v) for k,v in preferences.items() if re.fullmatch(r'policy/(?:xc|playlist):[a-f0-9]{64}',k)},
           'views':{t:c.execute('select * from '+t).fetchall() for t in EXTRA},
           'tables':{t:c.execute('select * from '+t).fetchall() for t in TABLES}}
+    data['extras']=bundle.collect(c,opts)
     check(data)
+    data['sha256']=bundle.digest(data)
+    if len(json.dumps(data).encode())>128*1024*1024:raise ValueError('Backup too large')
     with private_file(path) as out:json.dump(data,out,ensure_ascii=False)
 
 
@@ -95,7 +102,23 @@ def automatic(c,reason):
 
 def read_backup(path):
     if Path(path).stat().st_size>128*1024*1024:raise ValueError()
-    return check(json.loads(Path(path).read_text(encoding='utf8')))
+    data=json.loads(Path(path).read_text(encoding='utf8'))
+    checksum=data.pop('sha256',None)
+    if ('extras' in data or checksum) and checksum!=bundle.digest(data):raise ValueError('Invalid checksum')
+    return check(data)
+
+
+def scheduled(c,folder,keep):
+    folder.mkdir(mode=0o700,parents=True,exist_ok=True)
+    target=folder/f'relay-scheduled-{time.time_ns()}.relay'
+    with c:
+        c.execute('begin')
+        backup(c,target)
+    read_backup(target)
+    files=sorted(p for p in folder.glob('relay-scheduled-*.relay')
+                 if re.fullmatch(r'relay-scheduled-[0-9]{19}\.relay',p.name) and not p.is_symlink())
+    for old in files[:-keep]:old.unlink()
+    return target
 
 
 def restore(c,data):
@@ -111,6 +134,7 @@ def restore(c,data):
         c.execute("delete from prefs where key in ('options','session') or key like 'policy/%'")
         c.executemany('insert into prefs values(?,?)',[(k,json.dumps(v)) for k,v in
                        {'options':data['options'],**data['policies']}.items()])
+        if 'extras' in data:bundle.apply(c,data['extras'])
     return previous
 
 

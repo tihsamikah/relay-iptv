@@ -1,5 +1,13 @@
 # Relay IPTV changelog
 
+## 0.9.0
+
+- Added independent providers and guides, local migration and a unified library.
+- Added version ranking, reversible grouping, guide coverage and bulk guide matching.
+- Added series rules, disk limits, recording protection and opt-in watched file cleanup.
+- Extended portable settings with verified scheduled backups, restore preview and optional logo thumbnails.
+- Added local resource and stability measurements, collapsible navigation, recent activity and compact playback.
+
 ## 0.8.0
 
 - Added live recording, guide schedules, repeat and padding conflict checks, local playback and a recording library.

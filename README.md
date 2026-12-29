@@ -1,8 +1,19 @@
-# Relay IPTV v0.8.0
+# Relay IPTV v0.9.0
 
 Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG-TS channels in the main window. It uses libmpv for rendering, FFmpeg for timestamp correction and curl for the stream connection. It uses the first video track and passes through compatible audio and subtitle tracks. HLS playlists, DRM, catch-up and on-demand libraries are outside this version’s playback support.
 
-## New in v0.8
+## New in v0.9
+
+1. **Providers → Add source** imports additional Xtream accounts, M3U playlists and XMLTV guides. The existing library becomes the primary source automatically. Manage each source’s name, icon, colour, priority, refresh interval and availability. Channel sources also have connection limits and playback profiles. The global profile is the default.
+2. Expand **Providers** in the sidebar to choose one source or all enabled sources. Identical group names combine automatically. **Combine groups** maps other names. Select **Manage** on a provider to exclude it from particular combined views. Saved favourites can span providers.
+3. **Providers → Channel versions** groups similar names for review. Rank by local playback reliability, resolution, frame rate, priority, bitrate or language. Name-based resolutions are marked estimated. **Prefer** groups versions in combined channel views. **Show all versions separately** reverses the grouping. **Failover** opens a separate approval list. No preview connections are made.
+4. The **XMLTV guides** tab controls priority and time shifts. Lower priority numbers win for a station with current or upcoming listings. Set the history window under **Settings → TV guide**. This trims the searchable guide while keeping the original local source snapshots for rebuilding. **Guide coverage** shows missing listings and proposes unambiguous name matches. Select matches and apply them, or correct individual channels.
+5. **Recordings → Storage & series** sets a library size limit and low-space warning. The limit is checked periodically and may be exceeded briefly. Automatic deletion defaults to off and requires a preview. It can remove watched, saved files in the current folder when they age out or the limit is reached. **Protect** excludes a file. Schedule a series by exact title on one channel. Relay checks the local guide every 30 minutes and after updates. Episode matching uses the supplied episode details and description, falling back to airtime. Identical descriptions can group distinct broadcasts. Conflicts are skipped and logged. Removing a rule keeps existing jobs.
+6. **Settings → Backup** controls the destination, interval, retention and optional local logo thumbnails. Automatic backups default to off and run while Relay is open. Provider settings are matched by opaque source ID. Add the same sources first when transferring a library. New backups include shortcuts, layout, recording schedules and series rules. Recordings, provider addresses and logins stay local. Relay checks a SHA-256 checksum before showing the restore preview. Use trusted backups. Restoring a v0.9 file turns automatic recording deletion off.
+7. **Settings → Health → Resources and stability** shows process memory and CPU, decoder, packet memory, active stream, database sizes, logo use and timings. Start a 1, 4, 8 or 24 hour test during normal playback. It samples the existing session and saves a local summary. It does not open a stream or upload data.
+8. **Settings → Sidebar** controls visible sections. Expanders remember their state. The clock button opens recent searches and notifications, each with its own clear action. While watching, use **◫** to switch to compact mode with a channel list, then **Restore** to return.
+
+## Features from v0.8
 
 ### Recording and scheduling
 
@@ -11,7 +22,7 @@ Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG
 - **Settings → Recordings** controls the destination and default padding. The initial directory is Relay IPTV inside your Videos folder. Recordings are private files. The recorder checks for at least 128 MiB free and stops if space runs low.
 - Right-click a programme in the guide or select **Schedule recording** in programme details. Pick the station if several channels match. Choose once, daily or weekly, then adjust padding. Repeats follow local clock time. Timing is approximate because channel startup, network delay and keyframes vary. Add padding to cover the beginning and end.
 - Use **Recordings → Schedule** to review or cancel jobs. Relay checks padded overlaps and can replace conflicting schedules after confirmation. It handles one recording at a time. A scheduled programme can switch the live channel. An existing recording takes priority. Keep the PC awake, Relay running and the provider connection available. A missed job can start late if Relay opens while the programme is still scheduled.
-- **Recordings** shows library titles, artwork and descriptions when supplied, resolution, duration, size, watched state and interruptions. Play or resume in a local window without opening a provider stream. Any existing live session continues while muted. Rename edits the library title. Delete removes the file after confirmation. The library, schedules and recovery history stay on this machine.
+- **Recordings** shows library titles, artwork and descriptions when supplied, resolution, duration, size, watched state and interruptions. Play or resume in a local window without opening a provider stream. Any existing live session continues while muted. Rename edits the library title. Delete removes the file after confirmation. The recording files and recovery history stay on this machine.
 
 ### Desktop viewing
 
@@ -75,7 +86,7 @@ Under **Settings → Playback**, choose the number of interruptions in five minu
 
 ## Provider connection limits
 
-**Settings → Providers** shows the latest Xtream account count and reported maximum. Relay checks every minute while open, before opening or recovering a stream, and on **Check now**. The sidebar displays usage against the effective limit. Each account defaults to one stream. A lower positive provider maximum takes precedence.
+**Settings → Providers** shows the latest Xtream account count and reported maximum. Relay checks every minute while open, before opening or recovering a stream, and on **↻** beside the connection meter. The sidebar displays usage against the effective limit. Each account defaults to one stream. A lower positive provider maximum takes precedence.
 
 When switching, Relay closes its old connection, waits two seconds by default, then checks availability. If the provider still counts a recently closed connection, Relay checks again after two seconds. A full account blocks playback. Stop playback on the other device and select the channel again. Relay cannot reserve a slot or guarantee that a provider's count reflects simultaneous changes on another device.
 
@@ -130,9 +141,9 @@ On another machine, add the same provider or playlist before restoring. Saved co
 
 ## Sources and updates
 
-Open **Sources → Xtream Codes**. Enter the provider base URL including the scheme and port, username and password. Prefer HTTPS. Tick the XMLTV option to replace the guide, or leave it unticked to retain the existing guide. **M3U & XMLTV** accepts local files and HTTP(S) URLs. A successful import replaces the active library for that source. Failed imports leave the previous database in place.
+Open **Providers → Add source → Xtream Codes**. Enter the provider base URL including the scheme and port, username and password. Prefer HTTPS. Tick the XMLTV option to add or update its guide, or leave it unticked to retain the existing guide. **M3U & XMLTV** accepts local files and HTTP(S) URLs. A successful import replaces the active library for that source. Failed imports leave the previous database in place.
 
-Refresh reloads both saved sources. Automatic updates check the active Xtream account and its matching guide while Relay is running, including at startup. The interval defaults to 24 hours. Set it to 0 to disable. With automatic updates enabled, Relay requests missing Xtream channel and guide metadata on upgrade. Local M3U users should refresh once. Optional disk logo caching keeps scaled images for a week and periodically trims to 3,000 files. Missing images show initials. Disable downloads in Settings.
+Refresh reloads enabled sources. New Xtream feeds default to a 24-hour refresh. File and URL imports default to manual refresh. Set the interval to zero for manual updates. Optional disk logo caching keeps scaled images for a week and periodically trims to 3,000 files. Missing images show initials. Disable downloads in Settings.
 
 Settings also controls hardware decoding, initial buffer (10 seconds) and freeze timeout (15 seconds). A stalled playback clock or disconnected stream triggers up to three reconnects with increasing delays. Intentional pauses suspend detection. A minute of healthy playback resets the retry count. Use R to restart manually, or select the channel again after a terminal failure.
 

@@ -54,6 +54,7 @@ class Studio:
         self.small.set_visible(False);self.screen.add_overlay(self.small)
 
     def picture(self):
+        if self.compact:self.compact_mode()
         if not self.playing:return
         self.mini=not self.mini
         if self.mini:

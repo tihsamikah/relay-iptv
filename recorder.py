@@ -10,6 +10,7 @@ from playback import bridge,Player
 from station import clock,clear,multiline
 from controls import duration
 import insights
+from housekeeping import episode
 
 REPEATS=('Once','Daily','Weekly')
 RESERVE=128*1024*1024
@@ -121,7 +122,7 @@ class Recorder:
                 note.set_text('Conflicts with '+min(clashes,key=lambda j:j['start'])['title']+'. Choose a shorter duration.')
                 return
             if self.start_recording(row,show,end,clip):d.close()
-            else:note.set_text('Check disk space and wait for live video to start.')
+            else:note.set_text(getattr(self,'rec_failure','Recorder is busy'))
         clip=button('Save last 90 seconds from RAM',lambda:start(True))
         clip.set_sensitive(bool(self.player.seek_range()))
         add(p,label(row[1],'live',True),label(show[0],'channel',True),mode,
@@ -138,6 +139,11 @@ class Recorder:
 
     def start_recording(self,row,show,end=0,clip=False,scheduled=False):
         p=self.player
+        if self.capture:return False
+        if self.at_limit():
+            self.rec_failure='Recording storage limit reached'
+            return False
+        self.rec_failure='No buffered packets available'
         if self.capture or not p.pipe or not self.playing or row[0]!=self.playing[0]:return False
         if self.pending_job and self.pending_job[1][0]!=row[0]:return False
         try:
@@ -147,8 +153,10 @@ class Recorder:
             first=max(span['start'],edge-(90 if clip else 2))
             if scheduled:first=max(span['start'],edge-max(2,time.time()-show[1]))
             if edge<=first:return False
+            self.rec_failure="Check free space and recording folder permissions"
             path=reserve(self.rec_dir,row[1],show[0])
         except (OSError,IndexError,ValueError,KeyError,TypeError):return False
+        self.rec_failure="Recorder could not open the output file"
         if bridge.video_dump(p.handle,str(first).encode(),str(edge).encode() if clip else b'no',bytes(path))<0:
             path.unlink(missing_ok=True);return False
         item=dict(path=str(path),channel=row[1],title=show[0],description=show[3],art=show[5],
@@ -186,8 +194,10 @@ class Recorder:
             if seconds:item['duration']=seconds
             item['resolution']=res
             item['status']='Interrupted' if interrupted or not seconds else 'Saved'
+            if item['status']=='Interrupted' and 'failure' not in item:
+                item['failure']='Playback interrupted' if interrupted else 'No playable video detected'
             self.write('archive',self.archive)
-            self.announce('Recording '+item['status'].lower(),item['channel']+'  ·  '+item['title'])
+            self.announce('Recording '+item['status'].lower(),'  ·  '.join(filter(None,(item['channel'],item['title'],item.get('failure')))))
         def inspect():
             time.sleep(.5)
             later(inspected,*inspect_file(item['path']))
@@ -214,7 +224,15 @@ class Recorder:
                 if size!=c['size']:c.update(size=size,changed=now)
                 bad=(self.player.pipe is not c['pipe'] or shutil.disk_usage(path.parent).free<RESERVE
                      or now-c['changed']>max(25,self.prefs['stall']+5))
-            except OSError:bad=True
+                reason=('Stream closed' if self.player.pipe is not c['pipe'] else 'Low disk space'
+                        if shutil.disk_usage(path.parent).free<RESERVE else 'No new video packets')
+                if now>=c.get('check',0):
+                    c['check']=now+3
+                    if self.at_limit():bad=True;reason='Recording storage limit reached'
+            except OSError:bad=True;reason='Cannot access the recording file'
+            if bad:
+                c['item']['failure']=reason
+                self.log_notice('Recording stopped',reason)
             done=c['clip'] and c['size'] and now-c['changed']>1
             if bad or done or (not c['clip'] and c['end'] and now>=c['end']):
                 self.finish_recording(bool(bad))
@@ -230,7 +248,8 @@ class Recorder:
             self.write('record_schedule',self.jobs)
             row=by_key(job['key'])
             if now>=job['end'] or not row or self.capture or self.pending_job:
-                self.announce('Recording missed',job['title']+'  ·  Check timing, channel and conflicts.');continue
+                reason='Programme ended' if now>=job['end'] else 'Channel unavailable' if not row else 'Recorder busy'
+                self.announce('Recording missed',job['title']+'  ·  '+reason);continue
             tuned=bool(self.playing and self.playing[0]==row[0] and self.player.pipe and not self.resolving)
             if not tuned:
                 if not self.win.get_visible():
@@ -238,15 +257,20 @@ class Recorder:
                     self.win.present()
                     GLib.timeout_add(450,self.return_to_tray)
                 self.play(row)
+            self.rec_failure='Stream failed to start'
             self.pending_job=(job,row,self.request,not tuned,now+120)
         if self.pending_job:
             job,row,request,owned,deadline=self.pending_job
             if request!=self.request or now>=min(job['end'],deadline):
-                self.pending_job=None;self.announce('Recording missed',job['title'])
+                self.pending_job=None;self.announce('Recording missed',job['title']+' · '+('Channel changed' if request!=self.request else self.rec_failure))
                 if owned and request==self.request:self.stop()
             elif self.playing and self.playing[0]==row[0] and self.player.pipe:
                 show=(job['title'],job['start'],job['end'],job['description'],'',job['art'])
-                if self.start_recording(row,show,job['end'],scheduled=owned):self.pending_job=None
+                if self.start_recording(row,show,job['end'],scheduled=owned):
+                    self.pending_job=None
+                    if job.get('episode'):
+                        self.capture['item']['episode']=job['episode']
+                        self.write('archive',self.archive)
         return True
 
     def return_to_tray(self):
@@ -269,6 +293,8 @@ class Recorder:
             add(p,label('Match this station to a channel first.','muted'),button('Close',d.close));d.present();return
         target=Gtk.DropDown.new_from_strings([r[1][:48] for r in matches])
         repeat=Gtk.DropDown.new_from_strings(list(REPEATS))
+        series=Gtk.CheckButton(label='Record series by title on this channel')
+        series.connect('toggled',lambda w:repeat.set_sensitive(not w.get_active()))
         before,after=[Gtk.SpinButton.new_with_range(0,90,1) for _ in range(2)]
         before.set_value(self.prefs['pad_before']);after.set_value(self.prefs['pad_after'])
         note=multiline('Keep Relay open. A scheduled recording will switch the live channel if necessary.')
@@ -277,6 +303,11 @@ class Recorder:
             shift=0 if direct else insights.remap(self.state,r[0],r[3])[1]
             job=dict(key=r[0],channel=r[1],title=title,description=description,art=art,
                      start=int(start+shift-60*before.get_value()),end=int(end+shift+60*after.get_value()),repeat=repeat.get_selected())
+            if series.get_active():job['repeat']=0
+            if not job['repeat']:
+                job['episode']=episode(r[0],title,description,start+shift)
+                if any(x.get('episode')==job['episode'] for x in self.jobs):
+                    note.set_text('This episode is already scheduled.');return
             if job['end']<=time.time():note.set_text('This programme has ended.');return
             if job['repeat'] and job['end']>advance(job)['start']:note.set_text('The padded recording overlaps its next repeat.');return
             clashes=[x for x in self.jobs if conflict(job,x)]
@@ -285,6 +316,10 @@ class Recorder:
             def commit():
                 for x in clashes:
                     if x in self.jobs:self.jobs.remove(x)
+                if series.get_active():
+                    rules=[x for x in self.read('series',[]) if (x['key'],x['title'])!=(r[0],title)]
+                    rules.append(dict(key=r[0],title=title,lead=60*before.get_value_as_int(),tail=60*after.get_value_as_int()))
+                    self.write('series',rules);self.series_due=0
                 self.jobs.append(job);self.write('record_schedule',self.jobs);d.close()
                 self.announce('Recording scheduled',title+'  ·  '+clock(job['start']))
             if clashes:
@@ -294,7 +329,7 @@ class Recorder:
                     add(box(False,8),button('Keep existing',warning.close),button('Replace',lambda:(warning.close(),commit()))))
                 warning.present()
             else:commit()
-        add(p,label(title,'channel',True),label(clock(start)+' – '+clock(end),'live'),target,repeat,
+        add(p,label(title,'channel',True),label(clock(start)+' – '+clock(end),'live'),target,repeat,series,
             add(box(False,8),label('Minutes before','',True),before,label('After','',True),after),
             note,button('Schedule',save,'primary'))
         d.present()
@@ -308,7 +343,12 @@ class Recorder:
             if job in self.jobs:
                 self.jobs.remove(job);self.write('record_schedule',self.jobs)
             draw()
+        def protect(item):
+            item['protected']=not item.get('protected')
+            self.write('archive',self.archive);draw()
         def edit(item,delete=False):
+            if delete and item.get('protected'):
+                status.set_text('Unprotect this recording first.');return
             dialog,panel=self.dialog('Delete recording?' if delete else 'Rename recording',460)
             name=Gtk.Entry(text=item['title'])
             note=multiline('Delete this file permanently and remove its library entry?' if delete else 'Edit the library title.')
@@ -349,18 +389,19 @@ class Recorder:
                          label(stamp,'muted',True),label(info,'live',True))
                 if item['description']:
                     desc=label(item['description'],'muted',True);desc.set_tooltip_text(item['description']);card.append(desc)
+                if item.get('failure'):card.append(label(item['failure'],'muted',True))
                 if not active:
                     play=button('Resume' if item['position'] else 'Play',lambda i=item:self.play_file(i),'primary')
                     play.set_sensitive(size>0)
                     card.append(add(box(False,6),play,button('Rename',lambda i=item:edit(i)),
-                                    button('Open folder',lambda f=path:reveal(f)),button('Delete',lambda i=item:edit(i,True))))
+                                    button('Open folder',lambda f=path:reveal(f)),button('Unprotect' if item.get('protected') else 'Protect',lambda i=item:protect(i)),button('Delete',lambda i=item:edit(i,True))))
                 elif item['status']=='Recording':card.append(button('Stop recording',self.record_dialog))
                 line=style(box(False,12,4),'recordcard')
                 if item['art'] and self.prefs['logos']:line.append(self.logos.image(item['art'],item['title'],72))
                 line.append(card);items.append(line)
             if not items.get_first_child():items.append(multiline('No recordings here yet. Choose ● Rec during playback or schedule a programme in the TV guide.'))
         mode.connect('notify::selected',draw)
-        add(p,add(box(False,10),mode,status,button('Refresh',draw)),scroll(items),
+        add(p,add(box(False,10),mode,status,button('Storage & series',self.storage_settings),button('Refresh',draw)),scroll(items),
             add(box(False,8),folder,button('Choose folder',lambda:self.choose_directory(folder)),button('Close',d.close)))
         draw();d.present()
 

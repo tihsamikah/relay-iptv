@@ -60,6 +60,7 @@ class Player:
         self.record=record
         self.opened=opened
         self.guard=guard;self.generation=0;self.released={};self.ref=None
+        self.profile={}
         self.prefs=prefs;self.report=report
         self.area=Gtk.GLArea(focusable=True,hexpand=True,vexpand=True,auto_render=False)
         self.area.set_required_version(3,0)
@@ -99,7 +100,7 @@ class Player:
         bridge.video_text(self.handle,key.encode(),dest,len(dest))
         return dest.value.decode('utf-8','replace')
     def play(self,url,ref):
-        self.stop();self.url=url;self.ref=ref;self.retries=0;self.reconnections=0;self.target=self.prefs["buffer"]
+        self.stop();self.url=url;self.ref=ref;self.retries=0;self.reconnections=0;self.target=self.profile.get("buffer",self.prefs["buffer"])
         if self.handle:self.start()
         elif self.area.get_realized():self.report('Could not initialise OpenGL video.')
     def start(self):
@@ -113,9 +114,9 @@ class Player:
                 self.report('Blocked  ·  '+reason)
         self.guard(self.ref,self.released.get(self.ref,0),valid,self.open_stream,blocked)
     def configure(self,reset=True):
-        if reset:self.target=self.prefs['buffer']
+        if reset:self.target=self.profile.get('buffer',self.prefs['buffer'])
         self.set('cache-pause-wait',self.target)
-        for key,value in playback_options(self.prefs).items():self.set(key,value)
+        for key,value in playback_options(self.prefs|self.profile).items():self.set(key,value)
 
     def seek_range(self):
         if not self.pipe or not self.minutes:return None
@@ -218,7 +219,7 @@ class Player:
         else:
             self.healthy=0
             elapsed=now-self.last_move
-            if elapsed>2 and self.previous is not None and self.prefs['adaptive'] and not self.raised:
+            if elapsed>2 and self.previous is not None and self.profile.get('adaptive',self.prefs['adaptive']) and not self.raised:
                 self.target=min(60,self.target+5);self.raised=True
                 self.set('cache-pause-wait',self.target)
             limit=self.prefs['stall']+(self.target if self.previous is None or self.text('paused-for-cache')=='yes' else 0)

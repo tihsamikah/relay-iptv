@@ -3,8 +3,7 @@ import time
 
 from gi.repository import GLib, Gtk
 
-from library import info
-from provider import Usage, fetch, identity
+from provider import Usage, fetch
 from widgets import add, background, box, button, label, later
 
 
@@ -12,7 +11,6 @@ class Connections:
     def init_connections(self):
         self.account = ''
         self.meter = label('Provider', 'muted', True)
-        self.meter_dialog = None
         self.sequence = 0
         self.samples = {}
         self.readings = {}
@@ -20,8 +18,7 @@ class Connections:
         GLib.timeout_add_seconds(60, self.monitor)
 
     def switch_account(self):
-        source = info('channels')
-        ref = identity(source[0]) if source else ''
+        ref = self.player.ref if getattr(self,'playing',None) else self.scope or next(iter(self.enabled),'')
         if self.account != ref:
             self.account = ref
             self.monitor()
@@ -47,16 +44,10 @@ class Connections:
                 detail += time.strftime('   ·   %H:%M:%S', time.localtime(self.readings[ref]))
         self.meter.set_text(text)
         self.meter.set_tooltip_text(detail)
-        if self.meter_dialog:
-            def updated(kind):
-                record=info(kind)
-                return time.strftime('%d %b %Y  %H:%M',time.localtime(record[2])) if record else 'Unavailable'
-            self.meter_dialog.set_text(detail)
-            self.subscription.set_text(usage.subscription(time.time()) if ref.startswith('xc:') else 'Account details unavailable for M3U')
-            self.updates.set_text('Playlist   '+updated('channels')+'     ·     Guide   '+updated('guide'))
 
     def expiry_notice(self,ref,usage):
-        if not self.prefs['expiry_alerts']:return
+        item=getattr(self,'playlists',{}).get(ref,{})
+        if not item.get('alerts',self.prefs['expiry_alerts']):return
         now=time.time()
         threshold=usage.reminder(now)
         if not threshold:return
@@ -64,13 +55,12 @@ class Connections:
         previous=self.read(key,[])
         if previous and previous[0]==usage.expires and previous[1]<=threshold:return
         self.write(key,[usage.expires,threshold])
-        self.announce('Relay IPTV subscription',usage.subscription(now))
+        self.announce(item.get('name','Relay IPTV')+' subscription',usage.subscription(now))
 
     def monitor(self):
-        ref = self.account
         self.paint_meter()
-        if ref.startswith('xc:'):
-            self.check_usage(ref)
+        for key in self.enabled:
+            if key.startswith('xc:'):self.check_usage(key)
         return True
 
     def check_usage(self, ref, callback=None, valid=lambda: True):
@@ -80,13 +70,15 @@ class Connections:
         def finish(usage):
             if not valid():
                 return
-            if seq >= getattr(self, 'last_sample', 0):
-                self.last_sample = seq
+            if not hasattr(self,'last_sample'):self.last_sample={}
+            if seq>=self.last_sample.get(ref,0):
+                self.last_sample[ref]=seq
                 self.samples[ref] = usage
                 self.readings[ref] = time.time()
                 if ref == self.account:
                     self.paint_meter()
-                    self.expiry_notice(ref,usage)
+                if ref in self.enabled:self.expiry_notice(ref,usage)
+                if self.provider_cards:self.paint_cards()
             if callback:
                 callback(usage)
 
@@ -127,20 +119,11 @@ class Connections:
         else:
             check(recent)
 
-    def providers(self):
-        ref = self.account
-        policy = self.policy(ref)
-        xc = ref.startswith('xc:')
-        d, panel = self.dialog('Providers', 555)
-        self.subscription=label('','channel')
-        self.updates=label('','muted')
-        alerts=Gtk.Switch(active=self.prefs['expiry_alerts'],sensitive=xc)
-        self.meter_dialog = label('', 'live', True)
-        refresh = button('Check now', self.monitor)
-        refresh.set_sensitive(xc)
-        add(panel, label('XTREAM CODES' if xc else 'LOCAL PLAYER', 'cap'),
-            self.subscription,self.meter_dialog,self.updates,refresh,
-            add(box(False,12),label('Expiry reminders at 30, 14, 7 and 1 days','',True),alerts))
+    def connection_settings(self,ref):
+        policy=self.policy(ref)
+        xc=ref.startswith('xc:')
+        d,panel=self.dialog('Connection limits',520)
+        panel.append(label(self.playlists[ref]['name'],'channel',True))
         limit = Gtk.SpinButton.new_with_range(1, 999, 1)
         limit.set_value(policy['limit'])
         limit.set_sensitive(xc)
@@ -154,16 +137,13 @@ class Connections:
             label('Counts include other devices and may be delayed.', 'muted'))
 
         def save():
-            self.prefs['expiry_alerts']=alerts.get_active()
-            self.write('options',self.prefs)
-            self.expiry_notice(ref,self.samples.get(ref,Usage()))
             self.write('policy/' + ref, dict(limit=limit.get_value_as_int(),
                                               delay=delay.get_value_as_int(),
                                               strict=strict.get_active()))
             self.paint_meter()
             d.close()
 
-        d.connect('close-request', lambda *_: setattr(self, 'meter_dialog', None))
+
         panel.append(add(box(False, 8), label('', '', True), button('Cancel', d.close),
                          button('Save', save, 'primary')))
         self.monitor()

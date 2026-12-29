@@ -21,6 +21,13 @@ class Quality:
     def log_quality(self,key,event,rate):
         bucket=int(time.time())//60*60
         session=(key,self.player.generation)
+        if event=='playing' and (session!=getattr(self,'measured',None) or time.monotonic()-self.measured_time>=60) and hasattr(self.player,'text'):
+            height=int(self.player.get('height'))
+            if height>0:
+                self.measured=session;self.measured_time=time.monotonic()
+                lang=self.player.text('current-tracks/audio/lang')
+                with self.state:self.state.execute('insert or replace into seen_video values(?,?,?,?,?)',
+                    (key,height,max(0,self.player.get('container-fps')),max(0,rate),lang[:32]))
         if session!=getattr(self,'quality_session',None):
             self.quality_session=session;self.last_drop=0;self.was_stalled=False
         if self.bucket and self.bucket[:2]!=(key,bucket):self.flush_quality()

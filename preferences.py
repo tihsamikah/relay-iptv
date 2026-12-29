@@ -11,6 +11,7 @@ class Preferences:
         r=self.state.execute('select value from prefs where key=?',(key,)).fetchone()
         return json.loads(r[0]) if r else default
     def write(self,key,value):
+        if self.read(key,object())==value:return
         self.state.execute('insert or replace into prefs values(?,?)',(key,json.dumps(value)))
         self.state.commit()
     def dialog(self,title,width=490,height=0):
@@ -44,7 +45,10 @@ class Preferences:
             return w
         body=None
         page('General','Automatic refresh runs while Relay is open. Set the interval to zero to turn it off.')
-        option('hours','Refresh Xtream every (hours)',(0,168,1))
+        body.append(button('Provider refresh schedules',self.providers))
+        page('Sidebar')
+        for key,title in [('nav_sources','Providers'),('nav_recent','Recent channels'),('nav_fav','Favourites'),('nav_tools','Library tools')]:option(key,title)
+        body.append(button('Recent searches and notifications',self.activity))
         option('remember','Restore browsing position and last channel')
         option('autoplay','Play last channel on launch')
         fields['remember'].bind_property('active',fields['autoplay'],'sensitive',2)
@@ -114,6 +118,8 @@ class Preferences:
         option('disk_logos','Allow downloaded logos on disk')
         body.append(button('Manage logos',self.logo_manager))
         page('TV guide')
+        option('guide_days','Past days to retain (0 keeps all)',(0,365,1))
+        add(body,button('Guide coverage',self.guide_health),button('Review duplicate channels',self.versions))
         option('lead','Reminder lead time (minutes)',(1,60,1))
         add(body,button('Explore programmes',self.programme_search),button('Manage reminders',self.reminder_page))
         for name,desc,title,fn in [
@@ -122,8 +128,12 @@ class Preferences:
             ('Diagnostics','Inspect playback samples and export a private report.','Open diagnostics',self.diagnostics),
             ('Backup','Use Export & backup in Playlist tools to transfer your preferences.','Playlist tools',self.tools_dialog)]:
             page(name,desc);body.append(button(title,fn))
-        page('About','Relay IPTV 0.8.0   ·   GTK 4, FFmpeg and libmpv')
+        body.append(button('Automatic backups',self.backup_settings))
+        page('Health')
+        add(body,button('Resources and stability',self.resources),button('Recording storage and series',self.storage_settings))
+        page('About','Relay IPTV 0.9.0   ·   GTK 4, FFmpeg and libmpv')
         def save():
+            old_days=self.prefs['guide_days']
             for key,w in fields.items():
                 self.prefs[key]=(w.get_selected() if isinstance(w,Gtk.DropDown) else
                     w.get_active() if isinstance(w,Gtk.Switch) else w.get_value_as_int())
@@ -134,8 +144,10 @@ class Preferences:
                 except OSError:self.notice.set_text('Could not update login settings')
             self.tray_failed=False;self.tray_tick()
             self.appearance();self.toolbar();self.group_resume()
-            self.update(self.page,True);d.close();self.schedule()
-        add(panel,add(box(False,8),label('Relay   /   0.8','muted',True),button('Cancel',d.close),button('Save changes',save,'primary')))
+            self.nav_settings();self.update(self.page,True);d.close()
+            if old_days!=self.prefs['guide_days']:self.rebuild(kinds=['guide'])
+            else:self.schedule()
+        add(panel,add(box(False,8),label('Relay   /   0.9','muted',True),button('Cancel',d.close),button('Save changes',save,'primary')))
         d.present()
     def manage(self,row=None):
         d,panel=self.dialog('Add to group' if row else 'Manage groups',520,570)

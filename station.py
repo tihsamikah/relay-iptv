@@ -23,6 +23,7 @@ def multiline(text):
 
 class Station:
     def announce(self,title,body):
+        self.log_notice(title,body)
         self.notice.set_text(body)
         try:
             subprocess.Popen(['notify-send','-a','Relay IPTV','-t','6500','--',title,body],
@@ -222,8 +223,12 @@ class Station:
                     good,stalled,failures=measurement
                     return (0,-good/(good+stalled+failures))
                 matches.sort(key=rank)
+            import catalog
+            owners=catalog.source_map([k for k,_,_ in matches])
             for k,n,g in matches:
                 if k==key or k in chosen:continue
+                provider=self.enabled.get(owners.get(k),{}).get('name','')
+                if provider:g=provider+' / '+g
                 b=button('',lambda a=k:change(a),'flat')
                 b.set_child(add(box(True,2),label('+   '+n+'   ·   '+g,'channel',True),label(self.health_text(k),'muted',True)))
                 results.append(b)
