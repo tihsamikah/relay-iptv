@@ -1,0 +1,38 @@
+window, .main {background:#111319; color:#f0f1fa; font: 14px "Noto Sans",sans-serif;}
+.side,.footer {background:#191c25;}
+.side {border-right:1px solid #2c303d;}
+.footer {border-top:1px solid #303340;}
+button,entry {background:#242835;color:#e8eaf6;box-shadow:none;border:1px solid #343949;border-radius:9px;padding:7px 12px;font-weight:500;}
+entry {padding:7px 10px;caret-color:white;font-weight:400;}
+entry:focus-within {border-color:#9986ff;}
+button:hover {background:#363c50;}
+button:disabled {opacity:.45;}
+button.flat,button.nav {background:transparent;border-color:transparent;}
+button.nav {padding:6px 9px;}
+button.flat:hover,button.nav:hover {background:#2b3041;}
+button.active {background:#373055;color:#d5ccff;}
+button.primary {background:#7962e7;border-color:#917eff;color:white;font-weight:700;}
+button.primary:hover {background:#8f7af8;}
+.brand {font-size:23px;font-weight:800;letter-spacing:-1px;}
+.title {font-size:25px;font-weight:750;}
+.muted {color:#a5acc1;font-size:12px;}
+.cap {font-size:11px;font-weight:700;color:#949cb3;letter-spacing:1.2px;}
+.num {font-size:12px;color:#a5acc1;font-feature-settings:"tnum";}
+.channel {font-weight:600;font-size:14px;}
+.star {color:#f6c96e;font-size:21px;}
+.emptyStar {color:#969db4;font-size:21px;}
+.play {color:#c6baff;font-size:16px;}
+.live {color:#82e6cd;font-weight:600;}
+list {background:transparent;color:#f0f1fa;}
+row {border-bottom:1px solid #252936;padding:6px 5px;}
+row:hover {background:#1e222e;}
+row.on {background:#26243d;}
+separator {background:#303442;}
+scrollbar slider {min-width:6px;min-height:6px;margin:0;border:0;}
+.screen {background:black;}
+button.compact {padding:2px 4px; min-width:24px;}
+.initial {background:#2b3040;color:#c5bbff;border-radius:7px;font-weight:bold;}
+button:checked {background:#403768;color:white;}
+paned > separator {background:#343949;min-width:3px;}
+scale trough {background:#41475a;}
+scale highlight {background:#9786ff;}

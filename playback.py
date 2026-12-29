@@ -1,0 +1,136 @@
+"""Embedded video and a bounded live-stream recovery loop."""
+import ctypes as ct
+import json, os, subprocess, time
+from pathlib import Path
+from gi.repository import Gtk,GLib
+
+bridge=ct.CDLL(str(Path(__file__).with_name('video.so')))
+P,S,I=ct.c_void_p,ct.c_char_p,ct.c_int
+for name,ret,args in [('create',P,[]),('pending',I,[P]),('render',None,[P]),
+                      ('set',None,[P,S,S]),('get',ct.c_double,[P,S]),('load',I,[P,I]),
+                      ('stop',None,[P]),('destroy',None,[P])]:
+    fn=getattr(bridge,'video_'+name)
+    fn.argtypes=args;fn.restype=ret
+
+class Pipeline:
+    def __init__(self,url):
+        # The provider URL enters curl over a private pipe, never via argv or the environment.
+        if len(url)>4096 or not url.startswith(('http://','https://')) or any(ord(ch)<32 for ch in url):
+            raise ValueError()
+        self.processes=[]
+        try:
+            net=subprocess.Popen(['curl','-q','--silent','--fail','--location','--globoff',
+                '--proto','=http,https','--proto-redir','=http,https','--connect-timeout','12',
+                '--speed-time','30','--speed-limit','1','--config','-'],
+                stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+            self.processes.append(net)
+            net.stdin.write(('url = '+json.dumps(url,ensure_ascii=False)+'\n').encode())
+            net.stdin.close()
+            ff=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-dts_delta_threshold','1',
+                '-protocol_whitelist','pipe','-i','pipe:0','-map','0:v:0','-map','0:a:0?',
+                '-c','copy','-f','mpegts','pipe:1'],stdin=net.stdout,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+            self.processes.append(ff)
+            net.stdout.close()
+            self.fd=os.dup(ff.stdout.fileno())
+            ff.stdout.close()
+        except Exception:
+            self.close()
+            raise
+    def close(self):
+        for p in self.processes:
+            if p.poll() is None:p.kill()
+        for p in self.processes:p.wait()
+        self.processes.clear()
+
+class Player:
+    def __init__(self,prefs,report):
+        self.prefs=prefs;self.report=report
+        self.area=Gtk.GLArea(focusable=True,hexpand=True,vexpand=True,auto_render=False)
+        self.area.set_required_version(3,0)
+        self.area.connect('realize',self.realize)
+        self.area.connect('unrealize',self.destroy)
+        self.area.connect('render',self.render)
+        self.area.add_tick_callback(self.frame)
+        self.handle=None;self.url=None;self.pipe=None;self.paused=False
+        self.retries=0;self.wait_until=0;self.draws=0
+        GLib.timeout_add(1000,self.tick)
+    def realize(self,area):
+        area.make_current()
+        import locale;locale.setlocale(locale.LC_NUMERIC,"C")
+        if not area.get_error():self.handle=bridge.video_create()
+        if not self.handle:self.report('OpenGL unavailable. Check the graphics driver.')
+        elif self.url:self.start()
+    def destroy(self,area):
+        self.stop()
+        if self.handle:
+            area.make_current();bridge.video_destroy(self.handle);self.handle=None
+    def frame(self,*_):
+        if self.handle and bridge.video_pending(self.handle):self.area.queue_render()
+        return True
+    def render(self,*_):
+        if self.handle:
+            bridge.video_render(self.handle);self.draws+=1
+        return True
+    def set(self,key,value):
+        if self.handle:bridge.video_set(self.handle,key.encode(),str(value).encode())
+    def get(self,key):
+        return bridge.video_get(self.handle,key.encode()) if self.handle else -1
+    def play(self,url):
+        self.stop();self.url=url;self.retries=0
+        if self.handle:self.start()
+        elif self.area.get_realized():self.report('Could not initialise OpenGL video.')
+    def start(self):
+        self.wait_until=0
+        self.set('pause','no');self.set('volume',self.prefs['volume'])
+        self.set('cache-pause-wait',self.prefs['buffer'])
+        self.set('hwdec','auto-safe' if self.prefs['hardware'] else 'no')
+        self.last_move=time.monotonic();self.previous=None;self.healthy=0
+        self.report('Connecting…' if not self.retries else f'Reconnecting  ·  attempt {self.retries} of 3')
+        try:
+            self.pipe=Pipeline(self.url)
+            if bridge.video_load(self.handle,self.pipe.fd)<0:raise OSError()
+        except (OSError,ValueError):
+            self.stop();self.report('Could not start the stream. Check curl and FFmpeg.')
+    def disconnect(self):
+        if self.pipe:
+            self.pipe.close();self.pipe=None
+        if self.handle:bridge.video_stop(self.handle)
+    def stop(self):
+        self.url=None;self.wait_until=0;self.paused=False;self.disconnect()
+    def pause(self):
+        if not self.pipe:return
+        self.paused=not self.paused
+        self.set('pause','yes' if self.paused else 'no')
+        self.last_move=time.monotonic()
+        self.report('Paused' if self.paused else 'Playing')
+    def tick(self):
+        if not self.url or not self.handle or self.paused:return True
+        now=time.monotonic()
+        if self.wait_until:
+            if now>=self.wait_until:self.start()
+            return True
+        if not self.pipe:return True
+        pos=self.get('video-pts')
+        if pos<0:pos=self.get('time-pos')
+        if pos>=0 and pos!=self.previous:
+            self.previous=pos;self.last_move=now;self.healthy+=1
+            if self.healthy>=60:self.retries=0
+            cache=self.get('demuxer-cache-duration')
+            width,height=int(self.get('width')),int(self.get('height'))
+            self.report('Live'+(f'   ·   {width} × {height}' if width>0 and height>0 else '')+
+                       (f'   ·   {cache:.0f}s buffered' if 0<=cache<3600 else ''))
+        else:
+            self.healthy=0
+            elapsed=now-self.last_move
+            limit=self.prefs['stall']+(self.prefs['buffer'] if self.previous is None else 0)
+            closed=self.pipe.processes[-1].poll() is not None
+            if elapsed>2:self.report('Buffering…')
+            if elapsed>=limit or (closed and elapsed>3):
+                self.disconnect()
+                if self.prefs['recover'] and self.retries<3:
+                    self.retries+=1;delay=2**self.retries
+                    self.wait_until=now+delay
+                    self.report(f'Stream stalled  ·  retrying in {delay}s')
+                else:
+                    self.url=None;self.report('Stream stopped. Select the channel to retry.')
+        return True

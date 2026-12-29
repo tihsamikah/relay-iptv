@@ -1,0 +1,33 @@
+# Relay IPTV v0.2
+
+Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG-TS channels in the main window. It uses libmpv for rendering, FFmpeg for timestamp correction and curl for the stream connection. It selects the first video and audio tracks. HLS playlists, DRM, catch-up and on-demand libraries are outside this version’s playback support.
+
+## Watch and browse
+
+- Select a channel to play. Drag the divider to resize video. **Space** pauses, **F** or double-click toggles full screen, and **Esc** exits full screen. Stop returns to the library. Use **☰** to show groups during playback.
+- **Ctrl+F** searches the selected group. Choose **All channels** for a library-wide search. Use the star for favourites and **+** to create a custom group or assign a channel to several groups.
+- **Manage → Provider groups** lets you filter and hide groups in bulk. Unticked groups disappear from the sidebar and All channels. Saved lists, favourites and history stay accessible. Removing a custom group leaves provider channels intact. Saved channel associations follow exact stream URLs.
+- **TV guide** shows two hours in local time. Use the hour and day controls or **Now**. Hover for full titles and times. Click a row to tune the live channel. Listings need a matching XMLTV identifier and date. The green line marks the current time.
+- The last channel, group, search, page and scroll position are saved. **Resume** opens the last channel live. Autoplay is off by default. Settings controls both options.
+
+## Sources and updates
+
+Open **Sources → Xtream Codes**. Enter the provider base URL including the scheme and port, username and password. Prefer HTTPS. Tick the XMLTV option to replace the guide, or leave it unticked to retain the existing guide. **M3U & XMLTV** accepts local files and HTTP(S) URLs. A successful import replaces the active library for that source. Failed imports leave the previous database in place.
+
+Refresh reloads both saved sources. Automatic updates check the active Xtream account and its matching guide while Relay is running, including at startup. The interval defaults to 24 hours. Set it to 0 to disable. On upgrade, Relay requests channel metadata once to populate the new logo field. Local M3U users should refresh once. Logo caching uses only pages you browse, keeps scaled images for a week and periodically trims to 3,000 files. Missing images show initials. Disable downloads in Settings.
+
+Settings also controls hardware decoding, initial buffer (10 seconds) and freeze timeout (15 seconds). A stalled playback clock or disconnected stream triggers up to three reconnects with increasing delays. Intentional pauses suspend detection. A minute of healthy playback resets the retry count. Select the channel again to retry manually.
+
+## Privacy and installation
+
+Only import trusted sources. HTTP sends credentials unencrypted. The Xtream login goes to your desktop keyring through secret-tool. If the keyring cannot save it, log in again next time. Old keyring entries can be removed in your keyring manager. Playback passes the URL to curl through a private pipe. Neither curl nor FFmpeg receives the URL on its command line. This protection applies to Relay v0.2, not earlier standalone scripts.
+
+Keep the local data directory private. M3U sources and stream URLs can contain plaintext credentials. Xtream uses account references and stream IDs. Logo requests contact the hosts specified by your provider. Databases and cached images are in ~/.local/share/relay-iptv or the equivalent XDG_DATA_HOME location.
+
+Run ./install.sh to rebuild the native video bridge and update the per-user launcher. Requires Python 3, PyGObject, Pycairo, GTK 4, GdkPixbuf, curl, FFmpeg, MPV with libmpv headers, libepoxy, GCC, pkg-config and libsecret. Run ./build.sh before starting ./relay.py directly on a different machine. Close Relay before reinstalling. No system service or login autostart is required.
+
+## Development
+
+Start with `./build.sh` and run `./relay.py` from the repository root. Run `python -m unittest discover -s tests` for offline library tests. Use synthetic fixtures for testing. Keep account details, provider exports, logs and screenshots out of Git.
+
+See the [changelog](CHANGELOG.md) and [v0.3 roadmap](ROADMAP.md).

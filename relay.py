@@ -1,0 +1,342 @@
+#!/usr/bin/python
+import os
+os.umask(0o077)
+import gi
+gi.require_version('Gtk','4.0')
+from gi.repository import Gtk,Gdk,GLib,Gio
+import sys,queue
+from library import *
+from widgets import *
+from preferences import Preferences,defaults
+from sources import Sources
+from playback import Player
+HERE=Path(__file__).resolve().parent
+
+class Relay(Gtk.Application,Preferences,Sources):
+    def __init__(self):
+        super().__init__(application_id='io.local.RelayIPTV')
+        self.mode='All channels';self.group=None;self.page=0;self.version=0;self.groups=[]
+        self.playing=None;self.busy=False;self.loaded=False;self.pending=queue.Queue()
+        self.state=settings();self.buttons={};self.request=0;self.last_try=0
+        self.prefs=defaults|self.read('options',{})
+        self.saved=self.read('session',{}) if self.prefs['remember'] else {}
+        self.last=self.saved.get('last');self.full=False;self.guide=False;self.offset=0
+        self.logos=Logos();self.read_groups();self.rows=[];self.restore=None
+        if not self.last and self.prefs['remember']:
+            previous=self.state.execute('select k from recent order by t desc limit 1').fetchone()
+            if previous:self.last=previous[0]
+        self.gstart=0;self.searching='';self.rendered_term=''
+    def do_activate(self):
+        if self.get_active_window():self.get_active_window().present();return
+        css=Gtk.CssProvider();css.load_from_path(str(HERE/'style.css'))
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(),css,800)
+        self.win=Gtk.ApplicationWindow(application=self,title='Relay IPTV',default_width=1240,default_height=800)
+        self.win.set_size_request(880,560)
+        self.win.connect('close-request',self.close)
+        body=box(True);self.win.set_child(body)
+        self.top=box();body.append(self.top)
+        self.side=style(box(True),'side');self.side.set_size_request(240,-1)
+        inner=box(True,6,14);self.side.append(inner)
+        mark=Gtk.Image.new_from_file(str(HERE/'relay.svg'));mark.set_pixel_size(36)
+        brand=add(box(False,10),mark,label('Relay','brand',True),label('v0.2','muted'))
+        brand.set_margin_bottom(12);inner.append(brand)
+        for name,icon in [('All channels','▦'),('Favourites','★'),('Recent','◷')]:
+            b=button('',lambda n=name:self.choose(n),'nav')
+            b.set_child(add(box(False,12),label(icon,'play'),label(name,'channel',True)))
+            self.buttons[name]=b;inner.append(b)
+        self.groupcount=label('GROUPS','cap',True)
+        self.filter=Gtk.SearchEntry(placeholder_text='Find a group')
+        self.filter.connect('search-changed',lambda *_:self.draw_groups() if self.filter.get_text()!=self.filter_rendered else None)
+        self.filter_rendered=''
+        self.groupbox=box(True,2);self.gscroll=scroll(self.groupbox)
+        add(inner,add(box(False,4),self.groupcount,button('Manage',self.manage,'flat')),self.filter,self.gscroll,
+            button('⚙   Settings',self.options))
+        self.main=box(True,10,16);self.main.set_hexpand(True)
+        self.heading=label('All channels','title',True)
+        self.summary=label('','muted',True)
+        self.refresh=button('↻  Refresh',self.reload,'','Reload the saved playlist and guide')
+        self.sources=button('Sources',self.sources_dialog,'primary')
+        self.guidebtn=button('TV guide',self.toggle_guide)
+        self.header=add(box(False,8),add(box(True,3),self.heading,self.summary),self.guidebtn,self.refresh,self.sources)
+        self.search=Gtk.SearchEntry(placeholder_text='Search channels   ·   Ctrl+F')
+        self.search.connect('search-changed',self.search_changed)
+        self.search.connect('activate',lambda *_:self.play(self.rows[0]) if self.rows and self.search.get_text()==self.rendered_term else None)
+        self.notice=label('','live',True)
+        self.notice.set_visible(False)
+        self.notice.connect('notify::label',lambda w,*_: (w.set_visible(bool(w.get_text())),w.set_tooltip_text(w.get_text())))
+        self.list=Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        self.list.connect('row-activated',lambda _,r:self.play(getattr(r,'data_row',None)))
+        self.view=scroll(self.list)
+        self.prev=button('‹',lambda:self.update(self.page-1),'','Previous page')
+        self.next=button('›',lambda:self.update(self.page+1),'','Next page')
+        self.position=label('','num',True)
+        self.clock=label('','channel',True)
+        self.dates=add(box(False,6),self.clock,button('− 1 day',lambda:self.shift(-86400)),button('‹  1 h',lambda:self.shift(-3600)),
+                       button('Now',lambda:self.shift(0)),button('1 h  ›',lambda:self.shift(3600)),button('+ 1 day',lambda:self.shift(86400)))
+        self.axis=box();self.axis.set_visible(False);self.dates.set_visible(False)
+        add(self.main,self.header,self.search,self.notice,self.dates,self.axis,self.view,add(box(False,8),self.position,self.prev,self.next))
+        self.foot=style(box(),'footer');bar=box(False,12,10);self.foot.append(bar);body.append(self.foot)
+        self.track=label('Choose a channel to play','channel',True)
+        self.detail=label('Select a channel or open the TV guide','muted',True)
+        self.player=Player(self.prefs,self.status)
+        self.screen=style(box(True),'screen');self.screen.append(self.player.area)
+        self.screen.set_visible(False)
+        self.split=Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL,hexpand=True,vexpand=True)
+        self.split.set_start_child(self.main);self.split.set_end_child(self.screen)
+        self.split.set_shrink_start_child(False);self.split.set_shrink_end_child(False)
+        self.split.set_resize_start_child(False)
+        add(self.top,self.side,self.split)
+        self.stopbtn=button('■  Stop',self.stop)
+        self.pausebtn=button('Pause',self.pause)
+        self.resume=button('▶  Resume',self.resume_last,'primary')
+        self.wide=button('⛶',self.fullscreen,'','Full screen  ·  F')
+        self.sidebar=button('☰',self.toggle_sidebar,'','Show or hide groups')
+        self.volume=Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL,0,100,1)
+        self.volume.set_value(self.prefs['volume']);self.volume.set_size_request(108,-1)
+        self.volume.connect('value-changed',self.volume_changed)
+        self.volume.set_tooltip_text('Volume')
+        add(bar,self.sidebar,add(box(True,3),self.track,self.detail),self.resume,self.pausebtn,self.stopbtn,label('Volume','muted'),self.volume,self.wide)
+        self.controls(False)
+        gesture=Gtk.GestureClick()
+        gesture.connect('pressed',lambda _,n,*a:self.fullscreen() if n==2 else None)
+        self.player.area.add_controller(gesture)
+        keys=Gtk.EventControllerKey();keys.connect('key-pressed',self.key)
+        self.win.add_controller(keys)
+        action=Gio.SimpleAction.new('search',None);action.connect('activate',lambda *_:self.search.grab_focus())
+        self.add_action(action);self.set_accels_for_action('app.search',['<Control>f'])
+        self.win.present();background(self.worker)
+        self.library()
+        if not self.loaded:
+            if (DEFAULT/'channels.m3u').is_file():
+                jobs=[('channels',str(DEFAULT/'channels.m3u'))]
+                if (DEFAULT/'guide.xml').is_file():jobs.append(('guide',str(DEFAULT/'guide.xml')))
+                self.load(jobs)
+            else:self.sources_dialog()
+        GLib.timeout_add_seconds(60,self.tick)
+        GLib.timeout_add_seconds(15,self.snapshot)
+        later(self.schedule)
+    def status(self,text):
+        self.detail.set_text(text)
+        if text.startswith(('Stream stopped','Could not start','OpenGL unavailable','Could not initialise')):
+            later(self.failed,self.request,text)
+    def failed(self,request,text):
+        if request==self.request:self.stop();self.detail.set_text(text)
+    def volume_changed(self,w):
+        self.prefs['volume']=int(w.get_value());self.player.set('volume',self.prefs['volume'])
+    def key(self,ctl,key,code,state):
+        if key==Gdk.KEY_Escape and self.full:self.fullscreen();return True
+        if not self.playing:return False
+        focus=self.win.get_focus()
+        if not self.full and isinstance(focus,Gtk.Editable):return False
+        if key in (Gdk.KEY_f,Gdk.KEY_F) and not state&Gdk.ModifierType.CONTROL_MASK:self.fullscreen();return True
+        if key==Gdk.KEY_space:self.pause();return True
+        return False
+    def schedule(self):
+        if self.loaded and not self.busy:
+            jobs=due(self.last_try,self.prefs['hours'],time.time())
+            if not self.last_try and self.prefs['hours'] and self.prefs['logos']:
+                path=info('channels')[0]
+                with contextlib.closing(db('channels')) as c:
+                    missing=not any(r[1]=='logo' for r in c.execute('pragma table_info(ch)'))
+                if missing and path.startswith('xc:') and ('channels',path) not in jobs:
+                    if time.time()-self.read('logo_attempt',0)>1800:
+                        self.write('logo_attempt',time.time())
+                        jobs.insert(0,('channels',path))
+            if jobs:self.load(jobs)
+    def tick(self):
+        self.schedule()
+        if self.loaded and not self.busy:self.update(self.page,True)
+        return True
+    def session(self):
+        return dict(mode=self.mode,group=self.group,page=self.page,term=self.search.get_text(),last=self.last,
+                    y=self.view.get_vadjustment().get_value(),filter=self.filter.get_text(),gstart=self.gstart,
+                    gy=self.gscroll.get_vadjustment().get_value(),guide=self.guide)
+    def snapshot(self):
+        if self.loaded and self.prefs['remember']:self.write('session',self.session())
+        self.write('options',self.prefs)
+        return True
+    def library(self,refresh=False):
+        saved=self.session() if refresh and self.loaded else self.saved
+        data=info('channels')
+        self.loaded=bool(data)
+        self.refresh.set_sensitive(self.loaded and not self.busy)
+        if not data:
+            self.notice.set_text('Open Sources to add an M3U playlist.');return
+        with contextlib.closing(db('channels')) as c:self.groups=c.execute('select * from groups').fetchall()
+        self.summary.set_text(f'{data[1]:,} channels   ·   {len(self.groups):,} groups   ·   '+time.strftime('Updated %d %b, %H:%M',time.localtime(data[2])))
+        m=saved.get('mode','All channels');g=saved.get('group')
+        if (m=='Group' and (g in self.hidden or g not in dict(self.groups))) or (m=='Custom' and g not in self.names):
+            m='All channels';g=None
+        if not refresh:self.guide=saved.get('guide',False)
+        self.filter.set_text(saved.get('filter',''));self.gstart=saved.get('gstart',0)
+        self.restore=(saved.get('y',0),saved.get('gy',0))
+        self.choose(m,g,saved.get('term',''),saved.get('page',0))
+        if not self.playing:
+            last=by_key(self.last)
+            self.resume.set_visible(bool(last))
+            if last:
+                self.track.set_text(last[1]);self.detail.set_text('Last watched   ·   '+last[2])
+                if not refresh and self.prefs['autoplay']:self.play(last)
+    def draw_groups(self,start=0):
+        while w:=self.groupbox.get_first_child():self.groupbox.remove(w)
+        self.filter_rendered=self.filter.get_text()
+        term=self.filter_rendered.casefold()
+        groups=[('Custom',n,'★') for n in self.names if term in n.casefold()]
+        groups+=[('Group',g,f'{n:,}') for g,n in self.groups if term in g.casefold() and g not in self.hidden]
+        self.groupcount.set_text(f'GROUPS   {len(groups):,}')
+        if start>=len(groups):start=0
+        self.gstart=start
+        if start:self.groupbox.append(button('↑  Previous groups',lambda:self.draw_groups(start-100),'flat'))
+        for mode,g,n in groups[start:start+100]:
+            b=button('',lambda name=g,m=mode:self.choose(m,name),'nav',g)
+            if g==self.group and mode==self.mode:style(b,'active')
+            b.set_child(add(box(False,5),label(g,'',True),label(n,'num')))
+            self.groupbox.append(b)
+        if start+100<len(groups):self.groupbox.append(button('More groups  ↓',lambda:self.draw_groups(start+100),'flat'))
+        self.gscroll.get_vadjustment().set_value(0)
+    def choose(self,mode,g=None,term='',page=0):
+        self.mode=mode;self.group=g
+        for n,b in self.buttons.items():
+            if mode==n:style(b,'active')
+            else:b.remove_css_class('active')
+        self.heading.set_text(g or mode)
+        pos=self.gscroll.get_vadjustment().get_value()
+        self.draw_groups(self.gstart);self.gscroll.get_vadjustment().set_value(pos)
+        self.searching=term;self.search.set_text(term);self.update(page)
+    def search_changed(self,*_):
+        if self.search.get_text()!=self.searching:
+            self.searching=self.search.get_text();self.update(0)
+    def toggle_guide(self):
+        self.guide=not self.guide;self.offset=0
+        self.layout();self.update(self.page,True)
+    def shift(self,seconds):
+        self.offset=self.offset+seconds if seconds else 0
+        self.update(self.page,True)
+    def update(self,page,keep=False):
+        if not self.loaded:return
+        self.version+=1
+        start=int(time.time()//1800)*1800+self.offset if self.guide else None
+        self.pending.put((self.version,self.mode,self.group,self.search.get_text(),page,keep,start))
+    def worker(self):
+        while True:
+            v,m,g,t,p,keep,start=self.pending.get()
+            if v!=self.version:continue
+            try:result=query(m,g,t,p,lambda:v==self.version,start)
+            except sqlite3.Error:
+                if v==self.version:later(self.notice.set_text,'Could not read the library. Try Refresh.')
+                continue
+            later(self.render,v,keep,start,*result)
+    def render(self,v,keep,start,rows,total,page,shows):
+        if v!=self.version:return
+        y=self.view.get_vadjustment().get_value() if keep else 0
+        self.page=page;self.rows=rows;self.rendered_term=self.search.get_text()
+        self.guidebtn.set_label('Channels' if self.guide else 'TV guide')
+        self.dates.set_visible(self.guide);self.axis.set_visible(self.guide)
+        if self.guide:
+            self.clock.set_text(time.strftime('%a %d %b',time.localtime(start)))
+            while w:=self.axis.get_first_child():self.axis.remove(w)
+            axis=label('  CHANNEL','cap');axis.set_size_request(212,-1)
+            add(self.axis,axis,timeline(start))
+        self.list.remove_all()
+        for row in rows:
+            k,name,g,i,url,fav,logo=row
+            line=Gtk.ListBoxRow();line.data_row=row
+            if self.playing and self.playing[0]==k:style(line,'on')
+            star=button('★' if fav else '☆',lambda a=k,b=fav:self.favourite(a,b),'flat','Remove favourite' if fav else 'Add favourite')
+            style(star,'star' if fav else 'emptyStar','compact')
+            text=label(name,'channel',True);text.set_tooltip_text(name)
+            show=shows.get(i)
+            sub=g
+            if not self.guide and show:sub+='   ·   '+show[0]
+            desc=label(sub,'muted',True);desc.set_tooltip_text(sub)
+            channel=add(box(False,6),star)
+            if self.prefs['logos']:channel.append(self.logos.image(logo,name))
+            titles=add(box(True,2),text,desc);channel.append(titles)
+            if self.guide:
+                channel.set_size_request(200,-1);channel.set_hexpand(False)
+                channel.set_overflow(Gtk.Overflow.HIDDEN)
+                line.set_child(add(box(False,7),channel,timeline(start,show or [])))
+            else:
+                channel.append(style(button('+',lambda r=row:self.manage(r),'flat','Add to custom group'),'compact'))
+                channel.append(style(button('▶',lambda r=row:self.play(r),'flat','Play channel'),'play','compact'))
+                line.set_child(channel)
+            self.list.append(line)
+        if not rows:self.list.append(label('No channels found. Try another group or search.','muted'))
+        self.position.set_text(f'{page*SIZE+1:,} – {page*SIZE+len(rows):,}   of   {total:,}' if total else '0 channels')
+        self.prev.set_sensitive(page>0);self.next.set_sensitive((page+1)*SIZE<total)
+        if self.restore:y,gy=self.restore;self.restore=None
+        else:gy=None
+        # The initial layout may come after the first query, especially on a cold start.
+        deadline=time.monotonic()+4
+        def position():
+            if v!=self.version:return False
+            adj=self.view.get_vadjustment()
+            groups=self.gscroll.get_vadjustment()
+            waiting=(y and adj.get_upper()<=adj.get_page_size()) or (gy and groups.get_upper()<=groups.get_page_size())
+            if waiting and time.monotonic()<deadline:return True
+            adj.set_value(y)
+            if gy is not None:groups.set_value(gy)
+            return False
+        GLib.timeout_add(50,position)
+    def favourite(self,k,fav):
+        self.state.execute('delete from fav where k=?' if fav else 'insert or ignore into fav values(?)',(k,))
+        self.state.commit();self.update(self.page,True)
+    def resume_last(self):self.play(by_key(self.last))
+    def controls(self,active):
+        for w in (self.stopbtn,self.pausebtn,self.wide):w.set_visible(active)
+        self.resume.set_visible(not active and bool(self.last))
+        self.pausebtn.set_label('Pause')
+    def layout(self):
+        active=bool(self.playing)
+        self.screen.set_visible(active)
+        self.main.set_visible(not self.full);self.foot.set_visible(not self.full)
+        self.refresh.set_visible(not active);self.sources.set_visible(not active)
+        self.summary.set_visible(not active)
+        self.side.set_visible(not active)
+        if active:
+            self.split.set_position(640 if self.guide else 350)
+            self.screen.set_size_request(200,-1)
+    def toggle_sidebar(self):
+        self.side.set_visible(not self.side.get_visible())
+        if self.playing and self.guide:self.split.set_position(545 if self.side.get_visible() else 640)
+    def fullscreen(self):
+        if not self.playing:return
+        self.full=not self.full
+        if self.full:self.win.fullscreen()
+        else:self.win.unfullscreen()
+        self.layout()
+    def pause(self):
+        self.player.pause();self.pausebtn.set_label('Play' if self.player.paused else 'Pause')
+    def play(self,row):
+        if not row:return
+        self.request+=1;request=self.request
+        url=row[4]
+        if url.startswith('xc:'):
+            self.detail.set_text('Opening channel…')
+            def resolve():
+                try:
+                    ref,sid=url.split('/')
+                    target=xtream.stream_url(xtream.lookup(ref),sid)
+                except Exception:target=None
+                later(self.resolved,request,row,target)
+            background(resolve)
+        else:self.resolved(request,row,url)
+    def resolved(self,request,row,url):
+        if request!=self.request:return
+        if not url:
+            self.detail.set_text('Unlock your keyring or sign in again under Sources → Xtream Codes.')
+            return
+        self.playing=row;self.last=row[0];self.track.set_text(row[1])
+        self.controls(True);self.layout();self.player.play(url);self.player.area.grab_focus()
+        self.state.execute('insert or replace into recent values(?,?)',(self.last,time.time()));self.state.commit()
+        self.update(self.page,True)
+    def stop(self):
+        self.request+=1
+        if self.full:self.fullscreen()
+        self.player.stop();self.playing=None
+        self.controls(False);self.layout();self.detail.set_text('Stopped')
+        self.update(self.page,True)
+    def close(self,*_):
+        self.snapshot();self.request+=1;self.player.stop()
+        return False
+if __name__=='__main__':sys.exit(Relay().run(sys.argv))

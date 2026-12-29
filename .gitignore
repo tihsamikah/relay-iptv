@@ -1,0 +1,34 @@
+# Generated objects and Python caches
+__pycache__/
+*.py[cod]
+*.so
+*.so.new
+.venv/
+.pytest_cache/
+build/
+dist/
+
+# Private configuration, provider content and diagnostics
+.env*
+*.db*
+*.sqlite*
+*.m3u*
+*.xml*
+*.json
+*.ts
+*.csv
+*.log
+*.gz
+*.key
+*.pem
+*.ini
+*.conf
+*.toml
+*.yaml
+*.yml
+logos/
+backup*/
+screenshots/
+*.png
+*.jpg
+*.webp
