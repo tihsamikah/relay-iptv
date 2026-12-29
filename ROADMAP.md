@@ -1,8 +1,176 @@
-# Desktop roadmap
+# Relay IPTV desktop roadmap
 
-- v1.0 will focus on Arch packaging, updates, stability and documentation.
+**v1.0.0 is in planning. Development is awaiting the go-ahead.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
 
-- Before v1.0, run extended playback tests with a real provider and review peak RAM, interruptions and reconnects.
+The starting point is [v0.9.0](https://github.com/tihsamikah/relay-iptv/tree/v0.9.0), with libmpv and FFmpeg for playback and 47 automated tests passing at release. The checklist below includes enhancements to existing features and checks to repeat before release.
+
+## Proposed build sequence
+
+| Milestone | Work |
+| --- | --- |
+| Alpha 1 | Screensaver fix, full-screen overlay spacing, desktop polish and large-library performance |
+| Alpha 2 | Channel Versions 2.0 and intelligent recovery |
+| Alpha 3 | Advanced playlist editor |
+| Alpha 4 | EPG 2.0, alternate guide sources and matching |
+| Alpha 5 | Recording reliability, conflict management and first-run setup |
+| Beta 1 | Arch packaging, updates, documentation and troubleshooting |
+| RC1 | Integration tests, upgrade rehearsal and extended playback testing |
+| v1.0 stable | Release after reviewing the acceptance results and resolving blockers |
+
+## Desktop and privacy commitments
+
+- Keep playback buffering and timeshift in RAM. Only explicit recordings and clip exports save video. Settings, guide data, library indexes and backups may persist locally.
+- Respect the provider limit, defaulting to one stream. Use measurements from ordinary viewing. Never open extra streams to probe quality or populate previews.
+- Keep the GitHub repository private. Keep credentials local and match channels locally without uploading playlists.
+- Keep external guides and update checks optional. Avoid unnecessary network services, remote control servers, mobile companion apps, mandatory cloud accounts, telemetry and advertising.
+
+## 1. Channel Versions 2.0
+
+- [ ] Show equivalent streams as one expandable channel. List each version’s provider, resolution, frame rate, reliability and preference order.
+- [ ] Allow manual grouping of differently named channels, permanent exclusions for false matches, bulk review and approval, and undo.
+- [ ] Let users choose a preferred stream and arrange approved fallbacks on the same screen. Keep grouping and permission to switch separate.
+- [ ] Recommend a version from viewing history. Add a Balanced ranking that weighs quality, frame rate and reliability. Distinguish measurements from estimates and insufficient history.
+- [ ] Share confirmed guide assignments across equivalent versions and preserve selections after refresh.
+
+## 2. Intelligent playback recovery
+
+- [ ] Remember successful buffer settings per channel. Increase the RAM buffer during repeated stalls and gradually reduce it after sustained stability.
+- [ ] Improve handling of invalid audio and video timestamps. Distinguish network, decoder and timing faults where possible.
+- [ ] Recover after temporary outages, detect repeated reconnect failures and try approved alternatives in order within connection limits.
+- [ ] Explain recovery actions in notifications and retain a detailed local history.
+- [ ] Verify that selecting the active channel again preserves playback, pause state, buffer and connection.
+
+## 3. Large playlist performance
+
+The v0.9 migration handled 53,936 channels, 33,337 visible channels and 286,389 programme entries. Use those counts as a realistic benchmark. Keep private library data out of test fixtures.
+
+- [ ] Measure and improve startup, channel search, group navigation and scrolling.
+- [ ] Reduce memory use, improve logo caching and eliminate unnecessary database writes.
+- [ ] Process incoming playlists and database maintenance in the background. Use incremental updates where practical.
+- [ ] Keep the existing library searchable and playback uninterrupted during refresh.
+- [ ] Benchmark synthetic playlists at 50,000, 100,000, 250,000 and 500,000 channels.
+
+## 4. Advanced playlist editor
+
+- [ ] Provide a full-window editor with multi-selection for channels and groups. Support bulk hide, unhide, rename and move operations.
+- [ ] Support find and replace, optional regular expressions and removal of provider prefixes, quality labels and codec suffixes.
+- [ ] Preview changes before applying them. Preserve original names and provide multi-level undo and redo.
+- [ ] Save editing rules and apply them to new channels after refresh. For example, display “UK | BBC ONE FHD” as “BBC One” while retaining the original label.
+
+## 5. EPG 2.0
+
+### Guide layout and navigation
+
+- [ ] Build a full-window guide with adjustable channel width, row height and timeline zoom.
+- [ ] Add a prominent current-time marker, date and time navigation, programme details and colour-coded categories.
+- [ ] Show recording and reminder indicators, improve empty listings and add a “What's on now” view across favourites.
+
+### Optional external listings
+
+- [ ] Integrate [iptv-org/epg](https://github.com/iptv-org/epg) and its [community guide directory](https://github.com/iptv-org/epg/blob/master/GUIDES.md). Start with compatible pre-generated XMLTV feeds. Offer local generation separately.
+- [ ] Allow selective downloads by country, language and relevant channels. Respect source usage conditions and avoid excessive requests.
+- [ ] Manage each guide’s priority, refresh schedule, time correction and retention. Show availability, last successful refresh, downloads and errors.
+- [ ] Keep the last usable guide if an update fails. Fetch listings independently of video playback without using another stream slot.
+
+### Fallback and gap filling
+
+| Provider schedule | Alternate schedule | Default behaviour |
+| --- | --- | --- |
+| Current and complete | Available | Keep provider listings |
+| Missing or expired | Available | Use the approved alternate |
+| Partial | Available | Fill uncovered time ranges without duplicating or replacing valid programmes |
+| Missing | Missing | Flag the channel for review |
+
+- [ ] Implement fallback by station and by uncovered time range. Allow a preferred external source to override incorrect provider listings.
+- [ ] Add **Assign EPG** to the channel context menu. Search across sources, preview programmes and times, apply a correction and save or reset the assignment.
+- [ ] Let users share one schedule across confirmed equivalent versions. Check regional and time-delayed variants such as +1 before sharing.
+- [ ] Preserve approved mappings across refreshes and offer to reuse them when changing providers where channel identities match.
+
+### Matching and coverage
+
+- [ ] Use TV guide IDs, names, aliases, country, language, region, prior approvals and equivalent streams. Account for common prefixes and quality suffixes.
+- [ ] Show confidence ratings. Support bulk approval of strong matches and individual review of ambiguous ones.
+- [ ] Report total coverage, provider, external and shared listings, missing or expired schedules and suggested matches. Filter by provider, country, group and favourites.
+
+## 6. Recording reliability and conflicts
+
+- [ ] Add a calendar of upcoming recordings and a central view of conflicts. Allow priorities and warn before a schedule conflicts with live viewing or another recording.
+- [ ] Estimate file sizes from observed bitrate and warn about insufficient disk space in advance.
+- [ ] Improve series scheduling and duplicate episode detection. Add configurable retries and improve recovery of partial recordings.
+- [ ] Report completion and explain failures. Verify that live recording shares the existing connection and respects the configured provider cap.
+
+## 7. First-run setup
+
+- [ ] Welcome new users and offer Xtream Codes or M3U import.
+- [ ] Confirm the provider connection limit, guide sources, preferred countries and languages.
+- [ ] Select a playback profile, RAM buffer, timeshift budget and recording preferences before importing the library.
+- [ ] Skip the wizard on upgrades and preserve existing settings.
+
+## 8. Native Arch packaging and updates
+
+- [ ] Supply a PKGBUILD and installable Arch package with dependency handling, KDE menu entry and application icon. Retain the installation script.
+- [ ] Show version information and release notes in the app. Offer optional update notifications from the private GitHub repository.
+- [ ] Back up configuration before upgrades and provide a tested rollback path.
+- [ ] Support clean uninstallation with a separate choice about removing personal data.
+
+## 9. Interface refinement
+
+### Reported issue for Alpha 1 — full-screen playback EPG
+
+- [ ] Increase internal padding on all four sides. Inset the channel title, programme text, Browse, Sleep, Info and Exit from the panel border.
+- [ ] Separate the timeshift slider, now and next text, programme progress bar and bottom controls. Give buttons consistent margins and spacing.
+- [ ] Check the overlay on ultrawide and smaller displays. Keep all information and controls readable and accessible.
+
+### Desktop consistency
+
+- [ ] Standardise margins, padding, icons, button sizes and scrollbar clearance. Review high-DPI scaling and ultrawide layouts.
+- [ ] Make management windows resizable and remember dimensions and positions where the desktop supports them.
+- [ ] Improve keyboard navigation, context menus, tooltips and the stream information overlay.
+- [ ] Redesign About and add integrated help, usage documentation and troubleshooting.
+
+## 10. Stability, diagnostics and release testing
+
+### Reported issue for Alpha 1 — screensaver during playback
+
+- [ ] Inhibit the screensaver and automatic display blanking where supported during active playback on KDE Plasma and Wayland.
+- [ ] Verify windowed, full-screen, compact and picture-in-picture playback. Keep inhibition active through brief buffering and reconnects.
+- [ ] Restore normal idle behaviour on pause, stop and exit. Leave permanent desktop power settings unchanged.
+
+### Diagnostics
+
+- [ ] Improve CPU, memory, RAM buffer, decoder and active connection reporting.
+- [ ] Track interruptions and reconnects in extended stability reports.
+- [ ] Verify that exported diagnostics automatically redact provider credentials and stream addresses.
+
+### Release acceptance targets
+
+These are planned checks. Record actual results and outstanding issues during RC testing.
+
+| Test | Target |
+| --- | --- |
+| Continuous playback | Run 8–24 hours with a real provider. Review peak RAM, interruptions and reconnects |
+| Memory | No sustained unexplained growth |
+| Playlist capacity | Test through 500,000 synthetic channels |
+| Playback and timeshift | MPV disk cache stays disabled |
+| Connection cap | At most one simultaneous live connection on a single-stream account, including recovery and recording |
+| Channel switching | Exercise 500 switches and verify connection release |
+| Playlist refresh | Continue playback without interruption |
+| Network interruption | Recover after connectivity returns |
+| Invalid timestamps | Continue playback where recoverable |
+| Recording interruption | Preserve a playable partial file where possible |
+| Screensaver | Stay awake during viewing and restore normal idle behaviour afterwards |
+| Backup and restore | Verify integrity and restored settings |
+| Upgrade from v0.9 | Preserve preferences, library edits, favourites, schedules and connection limits |
+
+## After v1.0
+
+| Proposed release | Direction |
+| --- | --- |
+| v1.1 | Further EPG and recording enhancements |
+| v1.2 | Optional catch-up television |
+| v1.3 | Further performance and personalisation improvements |
+
+---
 
 # Relay IPTV 0.9 checklist
 
