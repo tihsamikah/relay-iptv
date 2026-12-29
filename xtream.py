@@ -104,4 +104,4 @@ def channels(login,source):
             key=hashlib.sha256(stream_url(login,sid).encode()).hexdigest()[:32]
             icon=str(x.get('stream_icon') or '')
             if any(value in icon for value in (login[2],quote(login[2],safe=''))):icon=''
-            yield key,name,group,str(x.get('epg_channel_id') or ''),ref+'/'+sid,name.casefold(),icon
+            yield key,name,group,str(x.get('epg_channel_id') or ''),ref+'/'+sid,name.casefold(),icon,str(x.get('country') or ''),str(x.get('language') or '')

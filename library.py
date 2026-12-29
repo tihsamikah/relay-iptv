@@ -17,6 +17,11 @@ def settings():
         create table if not exists hidden(g text primary key);
         create table if not exists collections(name text primary key);
         create table if not exists members(name text,k text,primary key(name,k));
+        create table if not exists aliases(k text primary key,title text);
+        create table if not exists labels(g text primary key,title text);
+        create table if not exists ordering(kind text,item text,rank integer,primary key(kind,item));
+        create table if not exists rules(scope text,term text,primary key(scope,term));
+        create table if not exists excluded(k text primary key);
         create index if not exists by_channel on members(k);
     """)
     return c
@@ -34,7 +39,7 @@ def source(path):
 
 attrs=re.compile(r'([\w-]+)\s*=\s*"([^"]*)"')
 def playlist(f,path):
-    title=group=guide=logo=''
+    title=group=guide=logo=country=language=''
     for raw in f:
         line=raw.decode('utf-8-sig','replace').strip()
         if not line:continue
@@ -44,6 +49,8 @@ def playlist(f,path):
             group=meta.get('group-title','')
             guide=meta.get('tvg-id','')
             logo=meta.get('tvg-logo','')
+            country=meta.get('tvg-country','')
+            language=meta.get('tvg-language','')
         elif line.startswith('#EXTGRP:'):group=line[8:].strip()
         elif line.startswith('#EXT-X-TARGETDURATION'):raise ValueError()
         elif not line.startswith('#'):
@@ -51,8 +58,8 @@ def playlist(f,path):
             if url.startswith(('http://','https://')):
                 label=title if title and '://' not in title else 'Unnamed channel'
                 key=hashlib.sha256(url.encode()).hexdigest()[:32]
-                yield key,label,group or 'Ungrouped',guide,url,label.casefold(),logo
-            title=group=guide=logo=''
+                yield key,label,group or 'Ungrouped',guide,url,label.casefold(),logo,country,language
+            title=group=guide=logo=country=language=''
 
 def stamp(s):
     t=s[:14]
@@ -88,10 +95,10 @@ def build(kind,path,report=lambda n:None,login=None):
         with contextlib.closing(sqlite3.connect(tmp)) as c:
             c.executescript('pragma journal_mode=off; pragma synchronous=off; pragma temp_store=file;create table info(path text,total integer,loaded real);')
             channels=kind=='channels'
-            c.execute('create table ch(k,name,g,id,url,fold,logo)' if channels else 'create table epg(id,start,stop,title)')
+            c.execute('create table ch(k,name,g,id,url,fold,logo,country,language)' if channels else 'create table epg(id,start,stop,title)')
             count=0
             with records(kind,path,login) as rows:
-                sql='insert into ch values(?,?,?,?,?,?,?)' if channels else 'insert into epg values(?,?,?,?)'
+                sql='insert into ch values(?,?,?,?,?,?,?,?,?)' if channels else 'insert into epg values(?,?,?,?)'
                 batch=[]
                 for row in rows:
                     batch.append(row)
@@ -101,7 +108,7 @@ def build(kind,path,report=lambda n:None,login=None):
                 c.executemany(sql,batch)
             if not count:raise ValueError()
             if channels:
-                c.executescript('create index groups_idx on ch(g);create index key_idx on ch(k);create table groups as select g,count(*) n from ch group by g order by g collate nocase;')
+                c.executescript('create index names_idx on ch(fold);create index groups_idx on ch(g);create index key_idx on ch(k);create table groups as select g,count(*) n from ch group by g order by g collate nocase;')
             else:c.execute('create index timings on epg(id,start)')
             c.execute('insert into info values(?,?,?)',(path,count,time.time()))
             c.commit()
@@ -113,27 +120,64 @@ def build(kind,path,report=lambda n:None,login=None):
 def info(kind):
     if not (ROOT/(kind+'.db')).exists():return None
     with contextlib.closing(db(kind)) as c:return c.execute('select * from info').fetchone()
+def selection(c,mode,group,term):
+    c.execute('attach database ? as s',(str(ROOT/'settings.db'),))
+    c.create_function('folded',1,str.casefold,deterministic=True)
+    columns={col[1] for col in c.execute('pragma table_info(ch)')}
+    logo='ch.logo' if 'logo' in columns else "''"
+    sql=' from ch '
+    if mode=='Recent':sql+='join s.recent r on ch.k=r.k '
+    if mode=='Favourites':sql+='join s.fav f on ch.k=f.k '
+    args=[];filters=[]
+    if mode=='Hidden':filters.append('ch.k in (select k from s.excluded)')
+    if mode=='Custom':
+        filters.append('ch.k in (select k from s.members where name=?)');args.append(group)
+    elif group is not None:filters.append('ch.g=?');args.append(group)
+    if mode in ('All channels','Group','Duplicates'):
+        filters.append('ch.g not in (select g from s.hidden)')
+        filters.append('ch.k not in (select k from s.excluded)')
+        rules=c.execute('select scope,term from s.rules').fetchall()
+        group_rules=[(scope,t) for scope,t in rules if scope!='Channel']
+        if group_rules:
+            c.create_function('group_hidden',1,lambda g:int(group_hidden(g,group_rules)))
+            filters.append('ch.g not in (select g from groups where group_hidden(g))')
+        for scope,t in rules:
+            if scope=='Channel':
+                filters.append('instr(ch.fold,?)=0');args.append(t.casefold())
+            elif scope in ('Country','Language') and scope.lower() in columns:
+                filters.append("tag_matches(ch."+scope.lower()+",?)=0");args.append(t.casefold())
+                c.create_function('tag_matches',2,lambda value,word:int(match_tag(value,word)))
+    for word in term.casefold().split()[:12]:
+        filters.append('(instr(ch.fold,?)>0 or ch.k in (select k from s.aliases where instr(folded(title),?)>0))')
+        args.extend((word,word))
+    if filters:sql+='where '+' and '.join(filters)
+    order=' order by ch.rowid'
+    if mode=='Duplicates':
+        sql+=' and ch.fold in (select ch.fold'+sql+' group by ch.fold having count(*)>1)'
+        args=args+args
+        order=' order by ch.fold,ch.rowid'
+    if mode=='Recent':order=' order by r.t desc'
+    fields="""select ch.k,coalesce((select title from s.aliases where k=ch.k),ch.name),
+        coalesce((select title from s.labels where g=ch.g),ch.g),ch.id,ch.url,
+        exists(select 1 from s.fav where k=ch.k),"""+logo
+    return fields,sql,order,args
+
+def match_tag(value,term):
+    return term.casefold() in (value.casefold().strip(),*re.split(r'[^\w]+',value.casefold()))
+
+def group_hidden(g,rules):
+    for scope,word in rules:
+        if scope=='Group' and word.casefold() in g.casefold():return True
+        if scope in ('Country','Language') and match_tag(g,word):return True
+    return False
+
 def query(mode,group,term,page,token,window=None):
     with contextlib.closing(db('channels')) as c:
         c.set_progress_handler(lambda: int(not token()),2000)
-        c.execute('attach database ? as s',(str(ROOT/'settings.db'),))
-        sql=' from ch '
-        if mode=='Recent':sql+='join s.recent r using(k) '
-        if mode=='Favourites':sql+='join s.fav f using(k) '
-        args=[];filters=[]
-        if mode=='Custom':
-            filters.append('ch.k in (select k from s.members where name=?)');args.append(group)
-        elif group is not None:filters.append('g=?');args.append(group)
-        if mode=='All channels' and c.execute('select 1 from s.hidden limit 1').fetchone():
-            filters.append('g not in (select g from s.hidden)')
-        for word in term.casefold().split()[:12]:
-            filters.append('instr(fold,?)>0');args.append(word)
-        if filters:sql+='where '+' and '.join(filters)
+        fields,sql,order,args=selection(c,mode,group,term)
         total=c.execute('select count(*)'+sql,args).fetchone()[0]
-        if mode=='Recent':sql+=' order by r.t desc'
         page=max(0,min(page,(total-1)//SIZE))
-        logo='logo' if any(col[1]=='logo' for col in c.execute('pragma table_info(ch)')) else "''"
-        rows=c.execute('select ch.k,name,g,id,url,exists(select 1 from s.fav where k=ch.k),'+logo+sql+' limit ? offset ?',args+[SIZE,page*SIZE]).fetchall()
+        rows=c.execute(fields+sql+order+' limit ? offset ?',args+[SIZE,page*SIZE]).fetchall()
     shows={}
     if (ROOT/'guide.db').exists():
         now=int(time.time())
@@ -147,7 +191,8 @@ def query(mode,group,term,page,token,window=None):
 def by_key(key):
     if not key or not info('channels'):return None
     with contextlib.closing(db('channels')) as c:
-        return c.execute("select k,name,g,id,url,0,'' from ch where k=? limit 1",(key,)).fetchone()
+        fields,sql,_,args=selection(c,'Saved',None,'')
+        return c.execute(fields+sql+" where ch.k=? limit 1",(key,)).fetchone()
 
 def due(last_try, hours, now):
     if not hours or now-last_try<1800:return []

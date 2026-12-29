@@ -1,4 +1,4 @@
-# Relay IPTV v0.3
+# Relay IPTV v0.4
 
 Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG-TS channels in the main window. It uses libmpv for rendering, FFmpeg for timestamp correction and curl for the stream connection. It selects the first video and audio tracks. HLS playlists, DRM, catch-up and on-demand libraries are outside this version’s playback support.
 
@@ -20,6 +20,35 @@ When switching, Relay closes its old connection, waits two seconds by default, t
 - **TV guide** shows two hours in local time. Use the hour and day controls or **Now**. Hover for full titles and times. Click a row to tune the live channel. Listings need a matching XMLTV identifier and date. The green line marks the current time.
 - The last channel, group, search, page and scroll position are saved. **Resume** opens the last channel live. Autoplay is off by default. Settings controls both options.
 
+## Full-screen viewing and statistics
+
+Move the pointer to show the controls. They and the cursor hide after 3.5 seconds of inactivity. The banner displays the channel, current programme, progress and remaining minutes when the guide has a matching entry. Use the star to toggle a favourite and **Favourites** to tune a saved channel.
+
+| Shortcut | Action |
+| --- | --- |
+| I | Toggle live stream information |
+| ↑ / ↓ | Next / previous channel in the current results, including across pages |
+| ← / → | Lower / raise volume by five points |
+| L | Switch back to the previous channel from this run |
+| G | Return to the programme guide |
+| M / Space | Toggle mute / pause |
+| F / Esc | Toggle / exit full screen |
+
+Arrow keys control playback in full screen or when video has focus. Click **Info** or press **I** for playback status, resolution, frame rate, codecs, bitrate, hardware decoding, buffered seconds, dropped frames and reconnect count. A dash indicates unavailable data. Bitrate uses MPV’s audio and video measurements when available and the average FFmpeg transport bitrate otherwise.
+
+## Playlist tools
+
+- Click **⋯** on a channel to rename or hide it. Click **Playlist tools → Hidden channels** to bring it back. The **Duplicates** view groups all visible entries with matching provider names, ignoring case. Different qualities can share a name. Nothing gets removed automatically.
+- Drag a group onto another in the same section to reorder it. **Playlist tools → Groups** lets you rename groups. Use **Bulk visibility** to tick multiple groups or show and hide all filtered groups.
+- **Hide rules** stay active after refresh. Group and channel rules apply to parts of the original name. Country and language rules match whole tags in provider group names or country and language metadata from imported playlists. Use the spelling supplied by the provider. Refresh older playlists to load any available metadata. Rules hide channels from normal browsing while leaving saved lists accessible.
+- **Export & backup → Export current results as M3U** saves the current group or view with its search and visibility filters across every page. This file contains playable stream URLs and may expose provider credentials. Store it privately and transfer it only to a trusted device. An exported playlist does not enforce Relay’s connection limits.
+
+## Backup and restore
+
+In **Playlist tools → Export & backup**, save a portable **.relay** file containing settings, connection policies, favourites, channel nicknames, custom groups, hidden entries, ordering and rules. Provider logins, stream URLs, programme guide data, searches and history are excluded. User-entered names and rules are included, so avoid putting passwords in those fields.
+
+On another machine, add the same provider or playlist before restoring. Saved connections and channel edits need matching provider or stream identifiers. Stop playback first. Restore replaces supported preferences and lists after confirmation, while retaining installed sources and history. The installer saves preferences before upgrading an existing installation. Restoring creates another safety copy automatically. Use **Open backups** to find these files.
+
 ## Sources and updates
 
 Open **Sources → Xtream Codes**. Enter the provider base URL including the scheme and port, username and password. Prefer HTTPS. Tick the XMLTV option to replace the guide, or leave it unticked to retain the existing guide. **M3U & XMLTV** accepts local files and HTTP(S) URLs. A successful import replaces the active library for that source. Failed imports leave the previous database in place.
@@ -30,7 +59,7 @@ Settings also controls hardware decoding, initial buffer (10 seconds) and freeze
 
 ## Privacy and installation
 
-Only import trusted sources. HTTP sends credentials unencrypted. The Xtream login goes to your desktop keyring through secret-tool. If the keyring cannot save it, log in again next time. Old keyring entries can be removed in your keyring manager. Playback passes the URL to curl through a private pipe. Neither curl nor FFmpeg receives the URL on its command line. This protection applies to Relay v0.2, not earlier standalone scripts.
+Only import trusted sources. HTTP sends credentials unencrypted. The Xtream login goes to your desktop keyring through secret-tool. If the keyring cannot save it, log in again next time. Old keyring entries can be removed in your keyring manager. Playback passes the URL to curl through a private pipe. Neither curl nor FFmpeg receives the URL on its command line. This protection applies to the desktop app from v0.2 onward.
 
 Keep the local data directory private. M3U sources and stream URLs can contain plaintext credentials. Xtream uses account references and stream IDs. Logo requests contact the hosts specified by your provider. Databases and cached images are in ~/.local/share/relay-iptv or the equivalent XDG_DATA_HOME location.
 
@@ -40,4 +69,4 @@ Run ./install.sh to rebuild the native video bridge and update the per-user laun
 
 Start with `./build.sh` and run `./relay.py` from the repository root. Run `python -m unittest discover -s tests` for offline library tests. Use synthetic fixtures for testing. Keep account details, provider exports, logs and screenshots out of Git.
 
-See the [changelog](CHANGELOG.md) and [v0.3 checklist](ROADMAP.md).
+See the [changelog](CHANGELOG.md) and [release checklist](ROADMAP.md).

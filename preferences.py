@@ -48,7 +48,7 @@ class Preferences:
             self.player.set('cache-pause-wait',self.prefs['buffer'])
             self.update(self.page,True);d.close();self.schedule()
         add(panel,label('Refresh runs while Relay is open and catches up on launch.','muted'),
-            label('Relay IPTV  0.3   ·   FFmpeg + libmpv','muted'),
+            label('Relay IPTV  0.4   ·   FFmpeg + libmpv','muted'),
             add(box(False,8),label('','',True),button('Cancel',d.close),button('Save changes',save,'primary')))
         d.present()
     def manage(self,row=None):
@@ -98,6 +98,7 @@ class Preferences:
             with self.state:
                 for n in set(self.names)-names:
                     self.state.execute('delete from members where name=?',(n,))
+                    self.state.execute("delete from ordering where kind='Custom' and item=?",(n,))
                     self.state.execute('delete from collections where name=?',(n,))
                 self.state.executemany('insert or ignore into collections values(?)',[(n,) for n in names])
                 self.state.execute('delete from hidden')
@@ -121,5 +122,8 @@ class Preferences:
         if not row:native.set_active(True)
         draw();d.present()
     def read_groups(self):
+        self.labels=dict(self.state.execute('select g,title from labels'))
+        self.ranks={(k,n):r for k,n,r in self.state.execute('select kind,item,rank from ordering')}
+        self.rules=self.state.execute('select scope,term from rules order by scope,term').fetchall()
         self.hidden={r[0] for r in self.state.execute('select g from hidden')}
         self.names=[r[0] for r in self.state.execute('select name from collections order by name collate nocase')]

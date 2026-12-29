@@ -1,12 +1,13 @@
 """Embedded video and a bounded live-stream recovery loop."""
 import ctypes as ct
+import threading
 import json, os, subprocess, time
 from pathlib import Path
 from gi.repository import Gtk,GLib
 
 bridge=ct.CDLL(str(Path(__file__).with_name('video.so')))
 P,S,I=ct.c_void_p,ct.c_char_p,ct.c_int
-for name,ret,args in [('create',P,[]),('pending',I,[P]),('render',None,[P]),
+for name,ret,args in [('text',None,[P,S,P,ct.c_size_t]),('create',P,[]),('pending',I,[P]),('render',None,[P]),
                       ('set',None,[P,S,S]),('get',ct.c_double,[P,S]),('load',I,[P,I]),
                       ('stop',None,[P]),('destroy',None,[P])]:
     fn=getattr(bridge,'video_'+name)
@@ -18,6 +19,7 @@ class Pipeline:
         if len(url)>4096 or not url.startswith(('http://','https://')) or any(ord(ch)<32 for ch in url):
             raise ValueError()
         self.processes=[]
+        self.bitrate=-1
         try:
             net=subprocess.Popen(['curl','-q','--silent','--fail','--location','--globoff',
                 '--proto','=http,https','--proto-redir','=http,https','--connect-timeout','12',
@@ -26,16 +28,24 @@ class Pipeline:
             self.processes.append(net)
             net.stdin.write(('url = '+json.dumps(url,ensure_ascii=False)+'\n').encode())
             net.stdin.close()
-            ff=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-dts_delta_threshold','1',
+            ff=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','quiet','-progress','pipe:2','-dts_delta_threshold','1',
                 '-protocol_whitelist','pipe','-i','pipe:0','-map','0:v:0','-map','0:a:0?',
-                '-c','copy','-f','mpegts','pipe:1'],stdin=net.stdout,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+                '-c','copy','-f','mpegts','pipe:1'],stdin=net.stdout,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
             self.processes.append(ff)
+            threading.Thread(target=self.measure,args=(ff.stderr,),daemon=True).start()
             net.stdout.close()
             self.fd=os.dup(ff.stdout.fileno())
             ff.stdout.close()
         except Exception:
             self.close()
             raise
+    def measure(self,stream):
+        # FFmpeg reports the average remuxed transport bitrate even for pipe input.
+        with stream:
+            for line in stream:
+                if line.startswith(b'bitrate=') and b'kbits/s' in line:
+                    try:self.bitrate=float(line.partition(b'=')[2].split(b'kbits/s')[0])*1000
+                    except ValueError:pass
     def close(self):
         for p in self.processes:
             if p.poll() is None:p.kill()
@@ -77,8 +87,13 @@ class Player:
         if self.handle:bridge.video_set(self.handle,key.encode(),str(value).encode())
     def get(self,key):
         return bridge.video_get(self.handle,key.encode()) if self.handle else -1
+    def text(self,key):
+        if not self.handle:return ''
+        dest=ct.create_string_buffer(256)
+        bridge.video_text(self.handle,key.encode(),dest,len(dest))
+        return dest.value.decode('utf-8','replace')
     def play(self,url,ref):
-        self.stop();self.url=url;self.ref=ref;self.retries=0
+        self.stop();self.url=url;self.ref=ref;self.retries=0;self.reconnections=0
         if self.handle:self.start()
         elif self.area.get_realized():self.report('Could not initialise OpenGL video.')
     def start(self):
@@ -101,6 +116,7 @@ class Player:
         try:
             self.pipe=Pipeline(self.url)
             if bridge.video_load(self.handle,self.pipe.fd)<0:raise OSError()
+            if self.retries:self.reconnections+=1
             self.opened()
         except (OSError,ValueError):
             self.stop();self.report('Could not start the stream. Check curl and FFmpeg.')

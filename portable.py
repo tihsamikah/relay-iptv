@@ -1,0 +1,120 @@
+"""Portable preferences and explicit, private M3U exports."""
+import contextlib
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+import time
+
+import library
+import xtream
+
+TABLES = dict(fav=1, hidden=1, collections=1, members=2, aliases=2, labels=2,
+              ordering=3, rules=2, excluded=1)
+RANGES = {'buffer':(1,60), 'stall':(5,90), 'hours':(0,168), 'volume':(0,100),
+          'sidebar_width':(100,20000)}
+FLAGS = {'logos','muted','recover','hardware','remember','autoplay'}
+
+
+@contextlib.contextmanager
+def private_file(path):
+    path=Path(path)
+    fd,tmp=tempfile.mkstemp(dir=path.parent)
+    try:
+        with os.fdopen(fd,'w',encoding='utf8') as out:
+            yield out
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(tmp,path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
+def check(data):
+    if data.get('format')!='relay-settings-1' or set(data['tables'])!=set(TABLES):
+        raise ValueError('Unsupported backup')
+    for key,value in data['options'].items():
+        if key in FLAGS and type(value) is bool:continue
+        if key in RANGES and type(value) is int and RANGES[key][0]<=value<=RANGES[key][1]:continue
+        raise ValueError('Invalid setting')
+    for table,n in TABLES.items():
+        for row in data['tables'][table]:
+            if not isinstance(row,(list,tuple)) or len(row)!=n:raise ValueError()
+            if table=='ordering':
+                if type(row[2]) is not int or row[0] not in ('Group','Custom'):raise ValueError()
+                row=row[:2]
+            if not all(isinstance(v,str) and 0<len(v)<=4096 and '\0' not in v for v in row):raise ValueError()
+            if table=='rules' and row[0] not in ('Country','Language','Group','Channel'):raise ValueError()
+    for key,policy in data['policies'].items():
+        if not re.fullmatch(r'policy/(?:xc|playlist):[a-f0-9]{64}',key):raise ValueError()
+        if set(policy)!={'delay','strict','limit'} or type(policy['strict']) is not bool:raise ValueError()
+        if type(policy['delay']) is not int or not 0<=policy['delay']<=30:raise ValueError()
+        if type(policy['limit']) is not int or not 1<=policy['limit']<=999:raise ValueError()
+    return data
+
+
+def backup(c,path):
+    preferences=dict(c.execute("select key,value from prefs where key='options' or key like 'policy/%'"))
+    opts=json.loads(preferences.pop('options','{}'))
+    data={'format':'relay-settings-1','options':{k:v for k,v in opts.items() if k in FLAGS or k in RANGES},
+          'policies':{k:json.loads(v) for k,v in preferences.items() if re.fullmatch(r'policy/(?:xc|playlist):[a-f0-9]{64}',k)},
+          'tables':{t:c.execute('select * from '+t).fetchall() for t in TABLES}}
+    check(data)
+    with private_file(path) as out:json.dump(data,out,ensure_ascii=False)
+
+
+def automatic(c,reason):
+    folder=library.ROOT/'backups'
+    folder.mkdir(exist_ok=True,mode=0o700)
+    name=time.strftime('%Y%m%d-%H%M%S')+f'-{time.time_ns()%1000000000:09d}-{reason}.relay'
+    backup(c,folder/name)
+    return folder/name
+
+
+def read_backup(path):
+    if Path(path).stat().st_size>128*1024*1024:raise ValueError()
+    return check(json.loads(Path(path).read_text(encoding='utf8')))
+
+
+def restore(c,data):
+    check(data)
+    previous=automatic(c,'before-restore')
+    with c:
+        for t,n in TABLES.items():
+            c.execute('delete from '+t)
+            c.executemany('insert into '+t+' values('+','.join('?'*n)+')',data['tables'][t])
+        c.execute("delete from prefs where key in ('options','session') or key like 'policy/%'")
+        c.executemany('insert into prefs values(?,?)',[(k,json.dumps(v)) for k,v in
+                       {'options':data['options'],**data['policies']}.items()])
+    return previous
+
+
+def clean(value):
+    return ' '.join(value.replace('"',"'").splitlines()).strip()
+
+
+def export(path,mode,group,term):
+    if not library.info('channels'):raise ValueError('No channel source')
+    count=0
+    with contextlib.closing(library.db('channels')) as c, private_file(path) as out:
+        fields,sql,order,args=library.selection(c,mode,group,term)
+        if mode=='All channels':
+            order=""" order by coalesce((select rank from s.ordering where kind='Group'
+                     and item=ch.g),2147483647),ch.g collate nocase,ch.rowid"""
+        out.write('#EXTM3U\n')
+        for _,name,g,epg,url,_,logo in c.execute(fields+sql+order,args):
+            if url.startswith('xc:'):
+                ref,sid=url.split('/')
+                url=xtream.stream_url(xtream.lookup(ref),sid)
+            if not url.startswith(('http://','https://')) or '\r' in url or '\n' in url:raise ValueError()
+            title=group if mode=='Custom' else g
+            out.write(f'#EXTINF:-1 tvg-id="{clean(epg)}" tvg-logo="{clean(logo)}" group-title="{clean(title)}",{clean(name)}\n{url}\n')
+            count+=1
+        if not count:raise ValueError()
+    return count
+
+
+if __name__=='__main__':
+    if (library.ROOT/'settings.db').exists():
+        with contextlib.closing(library.settings()) as c:automatic(c,'before-upgrade')

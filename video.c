@@ -81,3 +81,10 @@ void video_destroy(Video *v){
     mpv_terminate_destroy(v->m);
     free(v);
 }
+
+/* Copy only the requested display property, then release libmpv's string. */
+void video_text(Video *v, const char *property, char *dest, size_t length) {
+    char *value=mpv_get_property_string(v->m,property);
+    snprintf(dest,length,"%s",value ? value : "");
+    mpv_free(value);
+}

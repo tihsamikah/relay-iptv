@@ -36,3 +36,10 @@ button:checked {background:#403768;color:white;}
 paned > separator {background:#343949;min-width:3px;}
 scale trough {background:#41475a;}
 scale highlight {background:#9786ff;}
+.hud {background:rgba(14,16,24,0.94);border:1px solid #484963;border-radius:14px;color:white;}
+.hud button {background:#292e40;}
+.hud button:hover {background:#484365;}
+.hud .live {color:#86ead1;}
+.hud .cap {color:#bac0da;}
+.hud progressbar trough {background:#40455b;min-height:4px;border-radius:6px;}
+.hud progressbar progress {background:#9d88ff;min-height:4px;border-radius:6px;}

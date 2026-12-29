@@ -1,5 +1,12 @@
 # Relay IPTV changelog
 
+## 0.4.0
+
+- Added a live statistics overlay with decoder, bitrate, buffering and recovery details.
+- Added full-screen programme information, auto-hiding controls, quick favourites and channel shortcuts.
+- Added playlist aliases, drag-and-drop group ordering, duplicate review, persistent hide rules and filtered M3U export.
+- Added portable settings backup and restore, with automatic snapshots before upgrades and restores.
+
 ## 0.3.0
 
 - Added per-account connection limits, provider usage monitoring and preflight checks for channel changes and recovery. The default is one stream and a two-second release delay.

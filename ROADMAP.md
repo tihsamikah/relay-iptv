@@ -1,3 +1,10 @@
+# Relay IPTV 0.4 checklist
+
+- [x] Playback statistics overlay and keyboard toggle.
+- [x] Full-screen controls, programme banner, favourites and previous channel.
+- [x] Group ordering, channel and group names, multi-group visibility, hide rules, duplicate review and M3U export.
+- [x] Portable settings backup and restore with automatic safety copies.
+
 # Relay IPTV 0.3 checklist
 
 ## Provider connection limits

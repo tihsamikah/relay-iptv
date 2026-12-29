@@ -6,6 +6,7 @@ target="$share/relay-iptv/app"
 mkdir -p "$share/applications"
 install -d -m 700 "$share/relay-iptv" "$target"
 ./build.sh
+python3 portable.py
 install -m 644 *.py style.css relay.svg README.md "$target/"
 install -m 644 video.so "$target/video.so.new"
 mv "$target/video.so.new" "$target/video.so"
