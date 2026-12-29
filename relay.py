@@ -13,9 +13,11 @@ from playback import Player
 from connections import Connections
 from organiser import Organiser
 from viewing import Viewing
+from station import Station
+from browse import Browse
 HERE=Path(__file__).resolve().parent
 
-class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
+class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing,Station,Browse):
     def __init__(self):
         super().__init__(application_id='io.local.RelayIPTV')
         self.mode='All channels';self.group=None;self.page=0;self.version=0;self.groups=[]
@@ -39,11 +41,11 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
         body=box(True);self.win.set_child(body)
         self.top=Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL,wide_handle=True,vexpand=True)
         body.append(self.top)
-        self.init_connections()
+        self.init_connections();self.init_browse()
         self.side=style(box(True),'side');self.side.set_size_request(184,-1)
         inner=box(True,6,14);self.side.append(inner)
         mark=Gtk.Image.new_from_file(str(HERE/'relay.svg'));mark.set_pixel_size(36)
-        brand=add(box(False,10),mark,label('Relay','brand',True),label('v0.4.1','muted'))
+        brand=add(box(False,10),mark,label('Relay','brand',True),label('v0.5','muted'))
         brand.set_margin_bottom(12);inner.append(brand)
         for name,icon in [('All channels','▦'),('Favourites','★'),('Recent','◷')]:
             b=button('',lambda n=name:self.choose(n),'nav')
@@ -56,8 +58,9 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
         self.groupbox=box(True,2);self.gscroll=scroll(self.groupbox)
         add(inner,add(box(False,4),self.groupcount,button('Manage',self.manage,'flat')),self.filter,self.gscroll,
             add(box(False,4),self.meter,button('↻',self.monitor,'flat','Check provider connections')),
+            button('Channel health',self.health_dialog),
             button('Playlist tools',self.tools_dialog),button('⚙   Settings',self.options))
-        self.main=box(True,10,16);self.main.set_hexpand(True)
+        self.main=style(box(True,9,16),'main');self.main.set_hexpand(True)
         self.heading=label('All channels','title',True)
         self.summary=label('','muted',True)
         self.refresh=button('↻  Refresh',self.reload,'','Reload the saved playlist and guide')
@@ -71,7 +74,7 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
         self.notice.set_visible(False)
         self.notice.connect('notify::label',lambda w,*_: (w.set_visible(bool(w.get_text())),w.set_tooltip_text(w.get_text())))
         self.list=Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
-        self.list.connect('row-activated',lambda _,r:self.play(getattr(r,'data_row',None)))
+        self.list.connect('row-activated',lambda _,r:(self.mark if self.mark_mode else self.play)(getattr(r,'data_row',None)))
         self.view=scroll(self.list)
         self.prev=button('‹',lambda:self.update(self.page-1),'','Previous page')
         self.next=button('›',lambda:self.update(self.page+1),'','Next page')
@@ -79,13 +82,20 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
         self.clock=label('','channel',True)
         self.dates=add(box(False,6),self.clock,button('− 1 day',lambda:self.shift(-86400)),button('‹  1 h',lambda:self.shift(-3600)),
                        button('Now',lambda:self.shift(0)),button('1 h  ›',lambda:self.shift(3600)),button('+ 1 day',lambda:self.shift(86400)))
-        self.axis=box();self.axis.set_visible(False);self.dates.set_visible(False)
-        add(self.main,self.header,self.search,self.notice,self.dates,self.axis,self.view,add(box(False,8),self.position,self.init_undo(),self.prev,self.next))
+        self.axis=box();self.axis.set_margin_end(100);self.axis.set_visible(False);self.dates.set_visible(False)
+        self.now_btn=button('◎',self.go_playing,'','Locate playing channel')
+        self.search.set_hexpand(True)
+        tools=add(box(False,6),self.search,self.filters_btn,self.bulk_btn,self.batch_btn,self.now_btn,self.changes_btn)
+        self.intervals=Gtk.DropDown.new_from_strings(['30 min','60 min','120 min'])
+        self.intervals.set_selected((30,60,120).index(self.prefs['interval']))
+        self.intervals.connect('notify::selected',self.interval_change)
+        add(self.dates,self.intervals,button('Search guide',self.programme_search))
+        add(self.main,self.header,tools,self.notice,self.dates,self.axis,self.view,add(box(False,8),self.position,self.init_undo(),self.prev,self.jump,self.next))
         self.foot=style(box(),'footer');bar=box(False,12,10);self.foot.append(bar);body.append(self.foot)
         self.track=label('Choose a channel to play','channel',True)
         self.detail=label('Select a channel or open the TV guide','muted',True)
         self.detail.connect('notify::label',lambda w,*_:w.set_tooltip_text(w.get_text()))
-        self.player=Player(self.prefs,self.status,self.before_stream,self.stream_opened)
+        self.player=Player(self.prefs,self.status,self.before_stream,self.stream_opened,self.record_playback)
         self.init_video()
         self.screen.set_visible(False)
         self.split=Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL,hexpand=True,vexpand=True)
@@ -169,6 +179,9 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
         if not self.full and isinstance(focus,Gtk.Editable):return False
         if key in (Gdk.KEY_m,Gdk.KEY_M) and not state&(Gdk.ModifierType.CONTROL_MASK|Gdk.ModifierType.ALT_MASK):
             self.toggle_mute();return True
+        if state&Gdk.ModifierType.CONTROL_MASK and key==Gdk.KEY_a and self.rows and not self.full:
+            self.mark_mode=True;self.marked.update({r[0]:r[1] for r in self.rows});self.sync_marks();return True
+        if key==Gdk.KEY_Escape and self.mark_mode:self.select_toggle();return True
         if not self.playing:return False
         if self.viewing_key(key,state):return True
         if key in (Gdk.KEY_f,Gdk.KEY_F) and not state&Gdk.ModifierType.CONTROL_MASK:self.fullscreen();return True
@@ -177,14 +190,22 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
     def schedule(self):
         if self.loaded and not self.busy:
             jobs=due(self.last_try,self.prefs['hours'],time.time())
-            if not self.last_try and self.prefs['hours'] and self.prefs['logos']:
+            if not self.last_try and self.prefs['hours']:
                 path=info('channels')[0]
                 with contextlib.closing(db('channels')) as c:
-                    missing=not any(r[1]=='logo' for r in c.execute('pragma table_info(ch)'))
+                    missing=not any(r[1]=='country' for r in c.execute('pragma table_info(ch)'))
                 if missing and path.startswith('xc:') and ('channels',path) not in jobs:
-                    if time.time()-self.read('logo_attempt',0)>1800:
-                        self.write('logo_attempt',time.time())
+                    if time.time()-self.read('metadata05_attempt',0)>1800:
+                        self.write('metadata05_attempt',time.time())
                         jobs.insert(0,('channels',path))
+            if not self.last_try and self.prefs['hours'] and info('guide'):
+                path=info('guide')[0]
+                with contextlib.closing(db('guide')) as c:
+                    old=not any(r[1]=='description' for r in c.execute('pragma table_info(epg)'))
+                if old and path.startswith('xc:') and path==info('channels')[0] and ('guide',path) not in jobs:
+                    if time.time()-self.read('guide_attempt',0)>1800:
+                        self.write('guide_attempt',time.time())
+                        jobs.append(('guide',path))
             if jobs:self.load(jobs)
     def tick(self):
         self.schedule()
@@ -210,7 +231,11 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
         if not data:
             self.notice.set_text('Open Sources to add an M3U playlist.');return
         with contextlib.closing(db('channels')) as c:self.groups=c.execute('select * from groups').fetchall()
-        self.summary.set_text(f'{data[1]:,} channels   ·   {len(self.groups):,} groups   ·   '+time.strftime('Updated %d %b, %H:%M',time.localtime(data[2])))
+        self.summary.set_tooltip_text(time.strftime('Updated %d %b, %H:%M',time.localtime(data[2])))
+        self.count_visibility()
+        with contextlib.closing(db('channels')) as c:self.change_counts=insights.summary(c)
+        if self.mark_mode:self.select_toggle()
+        self.changes_btn.set_label('Changes •' if self.change_counts else 'Changes')
         m=saved.get('mode','All channels');g=saved.get('group')
         if (m=='Group' and (g in self.hidden or group_hidden(g,self.rules) or g not in dict(self.groups))) or (m=='Custom' and g not in self.names):
             m='All channels';g=None
@@ -247,34 +272,40 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
         self.gscroll.get_vadjustment().set_value(0)
     def choose(self,mode,g=None,term='',page=0):
         self.zap+=1;self.zap_target=None
+        if self.mark_mode and (self.mode,self.group)!=(mode,g):self.select_toggle()
         self.mode=mode;self.group=g
         for n,b in self.buttons.items():
             if mode==n:style(b,'active')
             else:b.remove_css_class('active')
         self.heading.set_text(self.named(mode,g) if g else mode)
+        self.heading.set_tooltip_text(self.heading.get_text())
         pos=self.gscroll.get_vadjustment().get_value()
         self.draw_groups(self.gstart);self.gscroll.get_vadjustment().set_value(pos)
         self.searching=term;self.search.set_text(term);self.update(page)
     def search_changed(self,*_):
         if self.search.get_text()!=self.searching:
             self.zap+=1;self.zap_target=None
-            self.searching=self.search.get_text();self.update(0)
+            self.anchor=None;self.searching=self.search.get_text();self.update(0)
     def toggle_guide(self):
         self.guide=not self.guide;self.offset=0
         self.layout();self.update(self.page,True)
+    def interval_change(self,w,*_):
+        self.prefs['interval']=(30,60,120)[w.get_selected()]
+        self.update(self.page,True)
     def shift(self,seconds):
         self.offset=self.offset+seconds if seconds else 0
         self.update(self.page,True)
     def update(self,page,keep=False):
         if not self.loaded:return
         self.version+=1
-        start=int(time.time()//1800)*1800+self.offset if self.guide else None
-        self.pending.put((self.version,self.mode,self.group,self.search.get_text(),page,keep,start))
+        unit=self.prefs["interval"]*60
+        start=int(time.time()//unit)*unit+self.offset if self.guide else None
+        self.pending.put((self.version,self.mode,self.group,self.search.get_text(),page,keep,start,self.prefs['interval']*240))
     def worker(self):
         while True:
-            v,m,g,t,p,keep,start=self.pending.get()
+            v,m,g,t,p,keep,start,span=self.pending.get()
             if v!=self.version:continue
-            try:result=query(m,g,t,p,lambda:v==self.version,start)
+            try:result=query(m,g,t,p,lambda:v==self.version,start,span)
             except sqlite3.Error:
                 if v==self.version:later(self.notice.set_text,'Could not read the library. Try Refresh.')
                 continue
@@ -282,6 +313,7 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
     def render(self,v,keep,start,rows,total,page,shows):
         if v!=self.version:return
         y=self.view.get_vadjustment().get_value() if keep else 0
+        if self.page!=page:self.anchor=None
         self.total=total;self.page=page;self.rows=rows;self.rendered_term=self.search.get_text()
         self.guidebtn.set_label('Channels' if self.guide else 'TV guide')
         self.dates.set_visible(self.guide);self.axis.set_visible(self.guide)
@@ -289,7 +321,7 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
             self.clock.set_text(time.strftime('%a %d %b',time.localtime(start)))
             while w:=self.axis.get_first_child():self.axis.remove(w)
             axis=label('  CHANNEL','cap');axis.set_size_request(212,-1)
-            add(self.axis,axis,timeline(start))
+            add(self.axis,axis,timeline(start,span=self.prefs['interval']*240))
         self.list.remove_all()
         for row in rows:
             k,name,g,i,url,fav,logo=row
@@ -297,25 +329,34 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
             if self.playing and self.playing[0]==k:style(line,'on')
             star=button('★' if fav else '☆',lambda a=k,b=fav:self.favourite(a,b),'flat','Remove favourite' if fav else 'Add favourite')
             style(star,'star' if fav else 'emptyStar','compact')
-            text=label(name,'channel',True);text.set_tooltip_text(name)
-            show=shows.get(i)
+            text=label(name,'channel',True);text.set_tooltip_text(name+'\nRight-click for alternative streams and guide matching.')
+            show=shows.get(k)
             sub=g
-            if not self.guide and show:sub+='   ·   '+show[0]
+            if not self.guide and show:sub+='   ·   Now  '+show[0]+('    /    Next  '+show[6] if show[6] else '')
             desc=label(sub,'muted',True);desc.set_tooltip_text(sub)
             channel=add(box(False,6),star)
-            if self.prefs['logos']:channel.append(self.logos.image(logo,name))
+            if self.prefs['logos']:channel.append(self.logos.image(logo,name,self.prefs['logo_size']))
             titles=add(box(True,2),text,desc);channel.append(titles)
             if self.guide:
                 channel.set_size_request(200,-1);channel.set_hexpand(False)
                 channel.set_overflow(Gtk.Overflow.HIDDEN)
-                content=add(box(False,7),channel,timeline(start,show or []))
+                def details(entry,r=row):
+                    sid,_=insights.remap(self.state,r[0],r[3])
+                    if entry:self.show_programme(sid,entry)
+                    else:self.listings(r)
+                content=add(box(False,7),channel,timeline(start,show or [],self.prefs['interval']*240,details))
             else:
                 channel.append(style(button('+',lambda r=row:self.manage(r),'flat','Add to custom group'),'compact'))
                 channel.append(style(button('▶',lambda r=row:self.play(r),'flat','Play channel'),'play','compact'))
                 content=channel
             line.set_child(self.quick_row(content,'Channel',k,name))
+            line.set_size_request(-1,self.prefs['row_height'])
+            self.row_clicks(line,row)
             self.list.append(line)
         if not rows:self.list.append(label('No channels found. Try another group or search.','muted'))
+        self.sync_marks()
+        self.jump.set_range(1,max(1,(total+SIZE-1)//SIZE))
+        self.jump.set_value(page+1)
         self.position.set_text(f'{page*SIZE+1:,} – {page*SIZE+len(rows):,}   of   {total:,}' if total else '0 channels')
         self.prev.set_sensitive(page>0);self.next.set_sensitive((page+1)*SIZE<total)
         if self.restore:y,gy=self.restore;self.restore=None
@@ -328,7 +369,15 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
             groups=self.gscroll.get_vadjustment()
             waiting=(y and adj.get_upper()<=adj.get_page_size()) or (gy and groups.get_upper()<=groups.get_page_size())
             if waiting and time.monotonic()<deadline:return True
-            adj.set_value(y)
+            if getattr(self,'seek_key',None):
+                for n,r in enumerate(rows):
+                    if r[0]==self.seek_key:
+                        line=self.list.get_row_at_index(n)
+                        adj.set_value(max(0,line.get_allocation().y-80))
+                        line.grab_focus()
+                        break
+                self.seek_key=None
+            else:adj.set_value(y)
             if gy is not None:groups.set_value(gy)
             return False
         GLib.timeout_add(50,position)
@@ -338,6 +387,8 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
     def resume_last(self):self.play(by_key(self.last))
     def controls(self,active):
         for w in (self.stopbtn,self.pausebtn,self.wide,self.infobtn):w.set_visible(active)
+        self.now_btn.set_visible(active)
+        self.changes_btn.set_visible(not active)
         self.resume.set_visible(not active and bool(self.last))
         self.pausebtn.set_label('Pause')
     def layout(self):
@@ -348,7 +399,7 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
         self.summary.set_visible(not active)
         self.show_sidebar(not active)
         if active:
-            self.split.set_position(640 if self.guide else 350)
+            self.split.set_position(720 if self.guide else 410)
             self.screen.set_size_request(200,-1)
     def show_sidebar(self,visible):
         self.side.set_visible(visible)
@@ -364,8 +415,11 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
         self.layout();self.reveal();self.player.area.grab_focus()
     def pause(self):
         self.player.pause();self.pausebtn.set_label('Play' if self.player.paused else 'Pause');self.reveal()
-    def play(self,row,stepping=False):
+    def play(self,row,stepping=False,fallback=False):
         if not row:return
+        if not fallback:
+            self.primary=row[0];self.tried={row[0]};self.breaks=[]
+        self.resolving=True
         if not stepping:self.zap+=1;self.zap_target=None
         self.request+=1;request=self.request
         url=row[4]
@@ -381,7 +435,9 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
         else:self.resolved(request,row,url)
     def resolved(self,request,row,url):
         if request!=self.request:return
+        self.resolving=False
         if not url:
+            if self.player.url and not self.player.pipe:self.stop()
             self.detail.set_text('Unlock your keyring or sign in again under Sources → Xtream Codes.')
             return
         self.playing=row;self.track.set_text(row[1]);self.next_guide=0;self.reveal()
@@ -403,7 +459,7 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
             return False
         GLib.timeout_add_seconds(4,refresh_meter)
     def stop(self):
-        self.request+=1
+        self.resolving=False;self.request+=1
         if self.full:self.fullscreen()
         if self.player.pipe:
             self.player.stop();self.recheck_soon()

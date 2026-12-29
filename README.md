@@ -1,6 +1,30 @@
-# Relay IPTV v0.4.1
+# Relay IPTV v0.5.0
 
 Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG-TS channels in the main window. It uses libmpv for rendering, FFmpeg for timestamp correction and curl for the stream connection. It selects the first video and audio tracks. HLS playlists, DRM, catch-up and on-demand libraries are outside this version’s playback support.
+
+## New in v0.5
+
+### Alternative streams and health
+
+Right-click a channel and choose **Alternative streams**. Add a suggestion or search for another channel, arrange the list with the arrows, then choose **Save order**. An empty list disables switching for that channel. Name matching removes common resolution markers. When at least 60 samples are available, suggestions with measurements are ordered by playing time relative to total samples and interruptions. Only the saved order controls playback.
+
+Under **Settings → Failover, health & appearance**, choose the number of interruptions in five minutes required to switch (default two). An interruption means the freeze timeout or disconnection threshold was reached. Short buffering events alone do not switch channels. Keep reconnects enabled for thresholds above one. Relay closes the current stream first, honours the release delay and checks account usage before each attempt. A full account blocks playback. Each saved alternative is tried at most once per tuning session. Selecting a channel manually starts a new session.
+
+**Channel health** uses only playback sessions. Playing percentage is the fraction of roughly one-second samples in which the video clock advanced. Paused time, initial buffering and retry delays are excluded. Interruptions are counted separately and can include failed starts. Bitrate is averaged from available FFmpeg samples. This is a local viewing record, not a measurement of provider uptime. Turn off collection in Settings. Health history and reminders stay on this machine.
+
+### Programme guide
+
+- Click a programme to see its description, category and artwork when the XMLTV source supplies them. Click the channel name to tune. Green indicates sport, blue news, rose movies and amber children's programmes. A vertical marker shows the current time.
+- **TV guide → Search guide** searches current and upcoming programme titles across XMLTV stations. It shows up to 100 matches in source schedule time. Choose a future programme to set or cancel a reminder. Leave Relay running for KDE notifications about one minute before the start.
+- Click **Match guide…** or right-click a channel and choose **Guide & matching**. Search station names or IDs, select the match, set a time shift in minutes and save. A positive shift moves programmes later. Matching and offsets apply to channel listings, programme details and the full-screen banner. Global search uses the original station times.
+- Choose 30, 60 or 120 minutes per column. Each view spans four columns. Refresh XMLTV once to populate the new fields if using an older local guide.
+
+### Filters, editing and changes
+
+- **Filters** combines a label-based resolution, provider country and language tags, required words and excluded words. Quality is inferred from names without opening any streams. Country and language use the provider's metadata or exact group tags. Missing information can prevent matches. Name a filter and choose **Save & apply**. Reopen Filters to edit, delete or apply it again after refresh. Unnamed searches use the Quick filter slot.
+- **Select** enables multi-selection. Ctrl-click toggles a channel, Shift-click extends within the page, and Ctrl+A selects the page outside text fields. Selections can span pages. Choose **Edit selected** to add a group, hide or show channels, or replace text in their names. Esc clears selection. Individual hiding can require confirmation in Settings.
+- **Changes** compares the latest successful refresh against the previous import of the same source. It lists added, removed and changed streams, plus new and removed groups. A stream URL change can appear as a removal and addition. No original URLs enter the comparison report. Notification delivery depends on KDE settings.
+- Set a layout preset, font size, minimum row height and logo size under **Settings → Failover, health & appearance**. Jump to any page using the page number, or select **◎** during playback to locate the playing channel. Scrollbars occupy their own space beside the list.
 
 ## Provider connection limits
 
@@ -46,7 +70,7 @@ Arrow keys control playback in full screen or when video has focus. Click **Info
 
 ## Backup and restore
 
-In **Playlist tools → Export & backup**, save a portable **.relay** file containing settings, connection policies, favourites, channel nicknames, custom groups, hidden entries, ordering and rules. Provider logins, stream URLs, programme guide data, searches and history are excluded. User-entered names and rules are included, so avoid putting passwords in those fields.
+In **Playlist tools → Export & backup**, save a portable **.relay** file containing settings, connection policies, favourites, channel nicknames, custom groups, hidden entries, ordering, rules, saved filters, guide matches and alternative priorities. Provider logins, stream URLs, programme guide data, searches and history are excluded. User-entered names and rules are included, so avoid putting passwords in those fields.
 
 On another machine, add the same provider or playlist before restoring. Saved connections and channel edits need matching provider or stream identifiers. Stop playback first. Restore replaces supported preferences and lists after confirmation, while retaining installed sources and history. The installer saves preferences before upgrading an existing installation. Restoring creates another safety copy automatically. Use **Open backups** to find these files.
 
@@ -54,7 +78,7 @@ On another machine, add the same provider or playlist before restoring. Saved co
 
 Open **Sources → Xtream Codes**. Enter the provider base URL including the scheme and port, username and password. Prefer HTTPS. Tick the XMLTV option to replace the guide, or leave it unticked to retain the existing guide. **M3U & XMLTV** accepts local files and HTTP(S) URLs. A successful import replaces the active library for that source. Failed imports leave the previous database in place.
 
-Refresh reloads both saved sources. Automatic updates check the active Xtream account and its matching guide while Relay is running, including at startup. The interval defaults to 24 hours. Set it to 0 to disable. On upgrade, Relay requests channel metadata once to populate the new logo field. Local M3U users should refresh once. Logo caching uses only pages you browse, keeps scaled images for a week and periodically trims to 3,000 files. Missing images show initials. Disable downloads in Settings.
+Refresh reloads both saved sources. Automatic updates check the active Xtream account and its matching guide while Relay is running, including at startup. The interval defaults to 24 hours. Set it to 0 to disable. With automatic updates enabled, Relay requests missing Xtream channel and guide metadata on upgrade. Local M3U users should refresh once. Logo caching uses only pages you browse, keeps scaled images for a week and periodically trims to 3,000 files. Missing images show initials. Disable downloads in Settings.
 
 Settings also controls hardware decoding, initial buffer (10 seconds) and freeze timeout (15 seconds). A stalled playback clock or disconnected stream triggers up to three reconnects with increasing delays. Intentional pauses suspend detection. A minute of healthy playback resets the retry count. Select the channel again to retry manually.
 

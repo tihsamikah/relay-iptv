@@ -26,7 +26,8 @@ def add(b,*items):
     for w in items:b.append(w)
     return b
 def scroll(w):
-    s=Gtk.ScrolledWindow(vexpand=True,hscrollbar_policy=Gtk.PolicyType.NEVER)
+    s=Gtk.ScrolledWindow(overlay_scrolling=False,vexpand=True,hscrollbar_policy=Gtk.PolicyType.NEVER)
+    w.set_margin_end(10)
     s.set_child(w)
     return s
 def later(fn,*args):
@@ -41,10 +42,11 @@ class Logos:
         self.jobs=queue.LifoQueue(180)
         self.failed={};self.lock=threading.Lock();self.downloads=0
         for _ in range(4):background(self.worker)
-    def image(self,url,name):
+    def image(self,url,name,size=36):
         initial=style(label((name or '?')[0].upper()),'initial')
         initial.set_xalign(.5)
-        frame=Gtk.Box(hexpand=False,width_request=40,height_request=36,valign=Gtk.Align.CENTER,halign=Gtk.Align.CENTER)
+        frame=Gtk.Box(hexpand=False,width_request=size+4,height_request=size,valign=Gtk.Align.CENTER,halign=Gtk.Align.CENTER)
+        frame.img_size=size
         initial.set_hexpand(True);frame.append(initial)
         if url.startswith(('https://','http://')):
             try:self.jobs.put_nowait((frame,url))
@@ -86,14 +88,23 @@ class Logos:
     @staticmethod
     def apply(widget,path):
         if widget.get_root() is None:return
-        img=Gtk.Image.new_from_file(str(path));img.set_pixel_size(36)
+        img=Gtk.Image.new_from_file(str(path));img.set_pixel_size(widget.img_size)
         widget.remove(widget.get_first_child());widget.append(img)
 
-def timeline(start,shows=None):
+def timeline(start,shows=None,span=7200,details=None):
     header=shows is None
     area=Gtk.DrawingArea(hexpand=True,content_height=28 if header else 48)
     def fmt(t):return time.strftime('%H:%M',time.localtime(t))
-    if not header and shows:area.set_tooltip_text('\n'.join(f'{fmt(a)} – {fmt(b)}   {title}' for title,a,b in shows))
+    if details:
+        def pressed(ctrl,count,x,y):
+            if ctrl.get_current_event_state()&(Gdk.ModifierType.CONTROL_MASK|Gdk.ModifierType.SHIFT_MASK):return
+            ctrl.set_state(Gtk.EventSequenceState.CLAIMED)
+            t=start+x*span/max(1,area.get_width())
+            details(next((r for r in shows if r[1]<=t<r[2]),None))
+        gesture=Gtk.GestureClick(button=1)
+        gesture.connect('pressed',pressed);area.add_controller(gesture)
+        area.set_cursor_from_name('pointer')
+    if not header and shows:area.set_tooltip_text('\n'.join(f'{fmt(a)} – {fmt(b)}   {title}' for title,a,b,*meta in shows))
     def draw(widget,cr,width,height):
         layout=PangoCairo.create_layout(cr)
         layout.set_font_description(Pango.FontDescription('Sans 10'))
@@ -106,18 +117,23 @@ def timeline(start,shows=None):
         for n in range(4):
             x=n*width/4
             cr.set_source_rgb(.19,.21,.27);cr.rectangle(x,0,1,height);cr.fill()
-            if header:text(x+6,4,width/4-8,fmt(start+n*1800),dim)
+            if header:text(x+6,4,width/4-8,fmt(start+n*span/4),dim)
         if header:return
-        if not shows:text(10,14,width-14,'No listing',dim)
-        for title,a,b in shows:
-            x=max(0,(a-start)*width/7200);right=min(width,(b-start)*width/7200)
+        if not shows:text(10,14,width-14,'Match guide…',dim)
+        for title,a,b,*meta in shows:
+            x=max(0,(a-start)*width/span);right=min(width,(b-start)*width/span)
             if right-x<2:continue
             active=a<=now<b
-            cr.set_source_rgb(*((.28,.23,.51) if active else (.15,.17,.23)))
+            cat=meta[1].casefold() if len(meta)>1 else ''
+            color=(.15,.17,.23)
+            for terms,tint in [(('sport','football'),(.09,.30,.25)),(('film','movie'),(.33,.18,.29)),(('news',),(.12,.23,.40)),(('kid','child'),(.36,.26,.1))]:
+                if any(t in cat for t in terms):color=tint;break
+            cr.set_source_rgb(*color)
+            if active and not cat:cr.set_source_rgb(.28,.23,.51)
             cr.rectangle(x+1,1,right-x-2,height-2);cr.fill()
             text(x+7,4,right-x-12,title,(.97,.96,1))
             text(x+7,24,right-x-12,fmt(a)+' – '+fmt(b),dim)
-        x=(now-start)*width/7200
+        x=(now-start)*width/span
         cr.set_source_rgb(.42,.92,.77);cr.rectangle(x,0,2,height);cr.fill()
     area.set_draw_func(draw)
     return area

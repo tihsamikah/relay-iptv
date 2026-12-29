@@ -12,9 +12,10 @@ import xtream
 
 TABLES = dict(fav=1, hidden=1, collections=1, members=2, aliases=2, labels=2,
               ordering=3, rules=2, excluded=1)
-RANGES = {'buffer':(1,60), 'stall':(5,90), 'hours':(0,168), 'volume':(0,100),
+EXTRA = dict(alternatives=3,matches=3,filters=2)
+RANGES = {'threshold':(1,4),'font':(11,20),'interval':(30,120),'logo_size':(18,64),'row_height':(36,100),'buffer':(1,60), 'stall':(5,90), 'hours':(0,168), 'volume':(0,100),
           'sidebar_width':(100,20000)}
-FLAGS = {'logos','muted','recover','hardware','remember','autoplay'}
+FLAGS = {'measure','confirm_hide','failover','logos','muted','recover','hardware','remember','autoplay'}
 
 
 @contextlib.contextmanager
@@ -34,6 +35,17 @@ def private_file(path):
 def check(data):
     if data.get('format')!='relay-settings-1' or set(data['tables'])!=set(TABLES):
         raise ValueError('Unsupported backup')
+    if data['options'].get('interval',30) not in (30,60,120):raise ValueError()
+    extra=data.get('views',{})
+    if set(extra)-set(EXTRA):raise ValueError()
+    for table,rows in extra.items():
+        for row in rows:
+            if len(row)!=EXTRA[table] or not isinstance(row[0],str):raise ValueError()
+            if table=='filters':
+                params=json.loads(row[1])
+                if set(params)!={'quality','include','exclude','country','language'}:raise ValueError()
+                if not all(isinstance(v,str) for v in params.values()) or params['quality'] not in library.insights.QUALITIES:raise ValueError()
+            elif not isinstance(row[1],str) or type(row[2])!=int or abs(row[2])>100000:raise ValueError()
     for key,value in data['options'].items():
         if key in FLAGS and type(value) is bool:continue
         if key in RANGES and type(value) is int and RANGES[key][0]<=value<=RANGES[key][1]:continue
@@ -59,6 +71,7 @@ def backup(c,path):
     opts=json.loads(preferences.pop('options','{}'))
     data={'format':'relay-settings-1','options':{k:v for k,v in opts.items() if k in FLAGS or k in RANGES},
           'policies':{k:json.loads(v) for k,v in preferences.items() if re.fullmatch(r'policy/(?:xc|playlist):[a-f0-9]{64}',k)},
+          'views':{t:c.execute('select * from '+t).fetchall() for t in EXTRA},
           'tables':{t:c.execute('select * from '+t).fetchall() for t in TABLES}}
     check(data)
     with private_file(path) as out:json.dump(data,out,ensure_ascii=False)
@@ -84,6 +97,9 @@ def restore(c,data):
         for t,n in TABLES.items():
             c.execute('delete from '+t)
             c.executemany('insert into '+t+' values('+','.join('?'*n)+')',data['tables'][t])
+        for t,n in EXTRA.items():
+            c.execute('delete from '+t)
+            c.executemany('insert into '+t+' values('+','.join('?'*n)+')',data.get('views',{}).get(t,[]))
         c.execute("delete from prefs where key in ('options','session') or key like 'policy/%'")
         c.executemany('insert into prefs values(?,?)',[(k,json.dumps(v)) for k,v in
                        {'options':data['options'],**data['policies']}.items()])

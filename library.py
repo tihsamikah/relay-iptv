@@ -1,6 +1,6 @@
 import os, sqlite3, hashlib, re, time, datetime, gzip, urllib.request, urllib.parse, contextlib, tempfile
 from pathlib import Path
-import xtream
+import xtream, insights, json
 import xml.etree.ElementTree as ET
 
 ROOT=Path(os.getenv("XDG_DATA_HOME") or Path.home()/".local/share")/"relay-iptv"
@@ -24,6 +24,7 @@ def settings():
         create table if not exists excluded(k text primary key);
         create index if not exists by_channel on members(k);
     """)
+    c.executescript(insights.SCHEMA)
     return c
 
 @contextlib.contextmanager
@@ -65,19 +66,25 @@ def stamp(s):
     t=s[:14]
     zone=s[14:].strip() or '+0000'
     return int(datetime.datetime.strptime(t+zone,'%Y%m%d%H%M%S%z').timestamp())
-def programmes(f):
+def programmes(f,stations):
     it=ET.iterparse(f,events=('start','end'))
     root=next(it)[1]
     for ev,node in it:
+        if ev=='end' and node.tag=='channel' and node.get('id'):
+            stations[node.get('id')]=node.findtext('display-name') or node.get('id')
+            node.clear();root.clear()
         if ev=='end' and node.tag=='programme':
             try:
-                yield node.attrib['channel'],stamp(node.attrib['start']),stamp(node.attrib['stop']),node.findtext('title') or ''
+                icon=node.find('icon')
+                yield (node.attrib['channel'],stamp(node.attrib['start']),stamp(node.attrib['stop']),
+                       node.findtext('title') or '',(node.findtext('desc') or '')[:8000],
+                       node.findtext('category') or '',icon.get('src','') if icon is not None else '')
             except (ValueError,KeyError):pass
             node.clear()
             root.clear()
 
 @contextlib.contextmanager
-def records(kind,path,login):
+def records(kind,path,login,stations):
     if path.startswith('xc:'):
         login=login or xtream.lookup(path)
         if kind=='channels':
@@ -85,7 +92,7 @@ def records(kind,path,login):
             return
         path=xtream.endpoint(login)
     with source(path) as f:
-        yield playlist(f,path) if kind=='channels' else programmes(f)
+        yield playlist(f,path) if kind=='channels' else programmes(f,stations)
 
 def build(kind,path,report=lambda n:None,login=None):
     assert kind in ('channels','guide')
@@ -95,10 +102,10 @@ def build(kind,path,report=lambda n:None,login=None):
         with contextlib.closing(sqlite3.connect(tmp)) as c:
             c.executescript('pragma journal_mode=off; pragma synchronous=off; pragma temp_store=file;create table info(path text,total integer,loaded real);')
             channels=kind=='channels'
-            c.execute('create table ch(k,name,g,id,url,fold,logo,country,language)' if channels else 'create table epg(id,start,stop,title)')
-            count=0
-            with records(kind,path,login) as rows:
-                sql='insert into ch values(?,?,?,?,?,?,?,?,?)' if channels else 'insert into epg values(?,?,?,?)'
+            c.execute('create table ch(k,name,g,id,url,fold,logo,country,language)' if channels else 'create table epg(id,start,stop,title,description,category,art)')
+            count=0;stations={}
+            with records(kind,path,login,stations) as rows:
+                sql='insert into ch values(?,?,?,?,?,?,?,?,?)' if channels else 'insert into epg values(?,?,?,?,?,?,?)'
                 batch=[]
                 for row in rows:
                     batch.append(row)
@@ -109,7 +116,12 @@ def build(kind,path,report=lambda n:None,login=None):
             if not count:raise ValueError()
             if channels:
                 c.executescript('create index names_idx on ch(fold);create index groups_idx on ch(g);create index key_idx on ch(k);create table groups as select g,count(*) n from ch group by g order by g collate nocase;')
-            else:c.execute('create index timings on epg(id,start)')
+                prev=info('channels')
+                insights.compare(c,ROOT/'channels.db' if prev and prev[0]==path else None)
+            else:
+                c.executescript('create index timings on epg(id,start);create index upcoming on epg(start);create table stations(id text primary key,name text);')
+                c.executemany('insert or replace into stations values(?,?)',stations.items())
+                c.execute('insert or ignore into stations select distinct id,id from epg')
             c.execute('insert into info values(?,?,?)',(path,count,time.time()))
             c.commit()
         os.replace(tmp,ROOT/(kind+'.db'))
@@ -130,10 +142,20 @@ def selection(c,mode,group,term):
     if mode=='Favourites':sql+='join s.fav f on ch.k=f.k '
     args=[];filters=[]
     if mode=='Hidden':filters.append('ch.k in (select k from s.excluded)')
-    if mode=='Custom':
+    if mode in ('Added','Changed'):
+        if c.execute("select 1 from sqlite_master where name='changes'").fetchone():
+            filters.append('ch.k in (select k from changes where kind=?)');args.append(mode)
+        else:filters.append('0')
+    if mode=='Filter':
+        row=c.execute('select params from s.filters where name=?',(group,)).fetchone()
+        if not row:filters.append('0')
+        else:
+            c.create_function('tag_matches',2,lambda v,t:int(match_tag(v,t)))
+            insights.filter_terms(c,columns,json.loads(row[0]),filters,args)
+    elif mode=='Custom':
         filters.append('ch.k in (select k from s.members where name=?)');args.append(group)
     elif group is not None:filters.append('ch.g=?');args.append(group)
-    if mode in ('All channels','Group','Duplicates'):
+    if mode in ('All channels','Group','Duplicates','Filter'):
         filters.append('ch.g not in (select g from s.hidden)')
         filters.append('ch.k not in (select k from s.excluded)')
         rules=c.execute('select scope,term from s.rules').fetchall()
@@ -171,7 +193,7 @@ def group_hidden(g,rules):
         if scope in ('Country','Language') and match_tag(g,word):return True
     return False
 
-def query(mode,group,term,page,token,window=None):
+def query(mode,group,term,page,token,window=None,span=7200):
     with contextlib.closing(db('channels')) as c:
         c.set_progress_handler(lambda: int(not token()),2000)
         fields,sql,order,args=selection(c,mode,group,term)
@@ -181,11 +203,15 @@ def query(mode,group,term,page,token,window=None):
     shows={}
     if (ROOT/'guide.db').exists():
         now=int(time.time())
-        with contextlib.closing(db('guide')) as c:
-            for i in {r[3] for r in rows if r[3]}:
-                if window is not None:
-                    shows[i]=c.execute('select title,start,stop from epg where id=? and start<? and stop>? order by start',(i,window+7200,window)).fetchall()
-                else:shows[i]=c.execute('select title,start,stop from epg where id=? and start<=? and stop>? order by start desc limit 1',(i,now,now)).fetchone()
+        with contextlib.closing(db('guide')) as c, contextlib.closing(db('settings')) as state:
+            for key,_,_,station,*_ in rows:
+                station,shift=insights.remap(state,key,station)
+                if not station:continue
+                start=now if window is None else window
+                entries=insights.guide_rows(c,station,start,start+(span if window is not None else 86400),shift)
+                if window is not None:shows[key]=entries
+                elif entries and entries[0][1]<=now:
+                    shows[key]=entries[0]+(entries[1][0] if len(entries)>1 else '',)
     return rows,total,page,shows
 
 def by_key(key):

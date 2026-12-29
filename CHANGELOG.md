@@ -1,5 +1,14 @@
 # Relay IPTV changelog
 
+## 0.5.0
+
+- Added approved alternative streams with priority ordering, configurable switching thresholds and provider checks.
+- Added local playback health, interruption and bitrate statistics.
+- Added guide details, programme artwork, category colours, reminder notifications, station matching, time shifts and guide search.
+- Added reusable quality, country, language and keyword filters, multi-selection and bulk actions.
+- Added change reports and notifications for playlist refreshes.
+- Separated scrollbars from row actions and added display presets, context menus, page navigation and a playing-channel shortcut.
+
 ## 0.4.1
 
 - Added inline name editing on channel and group rows, including the TV guide.

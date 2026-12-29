@@ -49,3 +49,6 @@ button.quick {min-width:20px;min-height:24px;padding:2px 3px;border-radius:6px;c
 button.quick:hover {color:#ffffff;background:#433974;}
 entry.quick-name {min-width:12px;padding:4px 6px;color:#ffffff;border-color:#9685ff;}
 entry.quick-name.invalid {border-color:#ef8a87;}
+row.picked {background:#373055;border-left:3px solid #9685ff;}
+scrollbar.vertical {min-width:12px;}
+scrollbar.vertical slider {min-width:8px;min-height:28px;}

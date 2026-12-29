@@ -53,7 +53,8 @@ class Pipeline:
         self.processes.clear()
 
 class Player:
-    def __init__(self,prefs,report,guard,opened):
+    def __init__(self,prefs,report,guard,opened,record):
+        self.record=record
         self.opened=opened
         self.guard=guard;self.generation=0;self.released={};self.ref=None
         self.prefs=prefs;self.report=report
@@ -146,6 +147,7 @@ class Player:
         if pos>=0 and pos!=self.previous:
             self.previous=pos;self.last_move=now;self.healthy+=1
             if self.healthy>=60:self.retries=0
+            self.record('playing',self.pipe.bitrate)
             cache=self.get('demuxer-cache-duration')
             width,height=int(self.get('width')),int(self.get('height'))
             self.report('Live'+(f'   ·   {width} × {height}' if width>0 and height>0 else '')+
@@ -155,9 +157,11 @@ class Player:
             elapsed=now-self.last_move
             limit=self.prefs['stall']+(self.prefs['buffer'] if self.previous is None else 0)
             closed=self.pipe.processes[-1].poll() is not None
+            if self.previous is not None:self.record('stalled')
             if elapsed>2:self.report('Buffering…')
             if elapsed>=limit or (closed and elapsed>3):
                 self.disconnect()
+                if self.record('failure'):return True
                 if self.prefs['recover'] and self.retries<3:
                     self.retries+=1;delay=2**self.retries
                     self.wait_until=now+delay

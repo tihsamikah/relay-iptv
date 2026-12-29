@@ -33,6 +33,9 @@ class Sources:
         background(run)
     def finished(self,s):
         self.busy=False;self.sources.set_sensitive(True);self.library(True);self.notice.set_text(s)
+        if 'channels loaded' in s and self.change_counts:
+            summary='   ·   '.join(f'{v:,} {k.lower()}' for k,v in self.change_counts.items())
+            self.announce('Playlist updated',summary)
     def sources_dialog(self):
         d=Gtk.Window(application=self,title='Library sources',transient_for=self.win,modal=True,default_width=580)
         panel=box(True,12,24);d.set_child(panel)

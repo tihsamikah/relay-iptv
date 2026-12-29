@@ -2,7 +2,8 @@ import json
 from widgets import *
 
 defaults=dict(recover=True,stall=15,buffer=10,hours=24,hardware=True,logos=True,
-              remember=True,autoplay=False,volume=75,muted=False,sidebar_width=240)
+              remember=True,autoplay=False,volume=75,muted=False,sidebar_width=240,failover=True,threshold=2,measure=True,interval=30,
+              logo_size=36,row_height=52,font=14,confirm_hide=False)
 
 class Preferences:
     def read(self,key,default=None):
@@ -20,6 +21,7 @@ class Preferences:
         return d,b
     def options(self):
         d,panel=self.dialog('Settings')
+        panel.set_spacing(6)
         fields={}
         def option(key,title,limits=None):
             if limits:
@@ -28,6 +30,36 @@ class Preferences:
             fields[key]=w
             panel.append(add(box(False,10),label(title,'',True),w))
         panel.append(button('Providers   ·   Connections and limits',self.providers))
+        def extra():
+            child,p=self.dialog('Playback and appearance',515)
+            def change(key,title,limits=None):
+                if limits:
+                    w=Gtk.SpinButton.new_with_range(*limits);w.set_value(self.prefs[key])
+                else:w=Gtk.Switch(active=self.prefs[key],valign=Gtk.Align.CENTER)
+                extra_fields[key]=w
+                p.append(add(box(False,10),label(title,'',True),w))
+            extra_fields={}
+            change('failover','Use approved alternatives after interruptions')
+            change('threshold','Interruptions in five minutes before switching',(1,4,1))
+            change('measure','Record local channel health')
+            change('confirm_hide','Ask before hiding individual items')
+            layouts=Gtk.DropDown.new_from_strings(['Custom','Compact','Standard','Comfortable'])
+            p.append(add(box(False,8),label('Layout preset','',True),layouts))
+            change('font','Text size (px)',(11,20,1))
+            change('logo_size','Logo size (px)',(18,64,2))
+            change('row_height','Minimum row height (px)',(36,100,2))
+            def preset(*_):
+                index=layouts.get_selected()
+                if index:
+                    for k,v in zip(('font','logo_size','row_height'),[(12,22,38),(14,36,52),(17,48,72)][index-1]):
+                        extra_fields[k].set_value(v)
+            layouts.connect('notify::selected',preset)
+            def apply():
+                for key,w in extra_fields.items():
+                    self.prefs[key]=w.get_active() if isinstance(w,Gtk.Switch) else w.get_value_as_int()
+                self.write('options',self.prefs);self.appearance();self.update(self.page,True);child.close()
+            add(p,button('Apply',apply,'primary'));child.present()
+        panel.append(button('Failover, health & appearance',extra))
         panel.append(label('PLAYBACK','cap'))
         option('hardware','Hardware decoding')
         option('recover','Reconnect after a freeze or disconnect')
@@ -48,7 +80,7 @@ class Preferences:
             self.player.set('cache-pause-wait',self.prefs['buffer'])
             self.update(self.page,True);d.close();self.schedule()
         add(panel,label('Refresh runs while Relay is open and catches up on launch.','muted'),
-            label('Relay IPTV  0.4   ·   FFmpeg + libmpv','muted'),
+            label('Relay IPTV  0.5   ·   FFmpeg + libmpv','muted'),
             add(box(False,8),label('','',True),button('Cancel',d.close),button('Save changes',save,'primary')))
         d.present()
     def manage(self,row=None):
@@ -106,7 +138,7 @@ class Preferences:
                 if row:
                     self.state.execute('delete from members where k=?',(row[0],))
                     self.state.executemany('insert into members values(?,?)',[(n,row[0]) for n in chosen])
-            self.read_groups();self.draw_groups()
+            self.read_groups();self.draw_groups();self.count_visibility()
             if (self.mode=='Group' and self.group in hidden) or (self.mode=='Custom' and self.group not in names):self.choose('All channels')
             else:self.update(self.page,True)
             d.close()

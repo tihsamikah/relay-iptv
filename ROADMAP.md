@@ -1,3 +1,14 @@
+# Relay IPTV 0.5 checklist
+
+- [x] Approved alternative streams with one-connection safeguards.
+- [x] Detailed programme guide, search, reminders and matching.
+- [x] Saved filters, multi-selection and bulk editing.
+- [x] Passive channel health monitoring.
+- [x] Playlist comparisons and notifications.
+- [x] Appearance controls and faster navigation.
+
+- [x] Reserve space between the scrollbar and Hide in TV guide listings. Check the channel list, group sidebar and other scrollable lists for the same issue. Verify that dragging the expanded scrollbar cannot trigger a row action, including at narrow widths.
+
 # Relay IPTV 0.4 checklist
 
 - [x] Playback statistics overlay and keyboard toggle.

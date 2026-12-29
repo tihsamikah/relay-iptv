@@ -1,6 +1,7 @@
 """Full-screen controls and live playback measurements."""
 import contextlib
 import time
+import insights
 from gi.repository import Gtk, Gdk, GLib
 from library import db, by_key, query, ROOT, SIZE
 from widgets import box, label, add, style, button, background, later, scroll
@@ -8,14 +9,6 @@ from widgets import box, label, add, style, button, background, later, scroll
 
 def fmt(value, suffix='', precision=0):
     return f'{value:.{precision}f}{suffix}' if value >= 0 else '—'
-
-
-def programme(channel_id):
-    if channel_id and (ROOT/'guide.db').exists():
-        now=int(time.time())
-        with contextlib.closing(db('guide')) as c:
-            return c.execute('select title,start,stop from epg where id=? and start<=? and stop>? order by start desc limit 1',
-                             (channel_id,now,now)).fetchone()
 
 
 class Viewing:
@@ -134,15 +127,21 @@ class Viewing:
         k,name,g,i,*_=self.playing
         now=time.time()
         if now>=self.next_guide:
-            self.show_data=programme(i)
+            self.show_data=None
+            sid,shift=insights.remap(self.state,k,i)
+            if sid and (ROOT/'guide.db').exists():
+                with contextlib.closing(db('guide')) as c:
+                    listings=insights.guide_rows(c,sid,now,now+86400,shift)
+                if listings and listings[0][1]<=now:
+                    self.show_data=listings[0][:3]+(listings[1][0] if len(listings)>1 else '',)
             self.next_guide=min(now+30,self.show_data[2]) if self.show_data else now+30
         self.hud_name.set_text(name)
         self.hud_star.set_label('★' if self.state.execute('select 1 from fav where k=?',(k,)).fetchone() else '☆')
         self.hud_progress.set_visible(bool(self.show_data))
         if self.show_data:
-            title,a,b=self.show_data
+            title,a,b,following=self.show_data
             self.hud_time.set_text(f'{max(1,int((b-now+59)//60))} min left')
-            self.hud_show.set_text(title)
+            self.hud_show.set_text(title+("     /     Next  "+following if following else ""))
             self.hud_progress.set_fraction(max(0,min(1,(now-a)/max(b-a,1))))
         else:
             self.hud_time.set_text(time.strftime('%H:%M'));self.hud_show.set_text(g)

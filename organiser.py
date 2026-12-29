@@ -103,7 +103,13 @@ class Organiser:
             restore()
             self.update_undo()
 
-    def hide_item(self,kind,key,title):
+    def hide_item(self,kind,key,title,confirmed=False):
+        if self.prefs['confirm_hide'] and not confirmed:
+            table,col=('hidden','g') if kind=='Group' else ('excluded','k')
+            if not self.state.execute(f'select 1 from {table} where {col}=?',(key,)).fetchone():
+                d,p=self.dialog('Hide this item?')
+                add(p,label(title,'',True),add(box(False,6),button('Cancel',d.close),button('Hide',lambda:(d.close(),self.hide_item(kind,key,title,True)),'primary')))
+                d.present();return
         group=kind=='Group'
         table,col=('hidden','g') if group else ('excluded','k')
         hidden=self.state.execute(f'select 1 from {table} where {col}=?',(key,)).fetchone()
@@ -111,6 +117,7 @@ class Organiser:
             with self.state:
                 if hide:self.state.execute(f'insert or ignore into {table} values(?)',(key,))
                 else:self.state.execute(f'delete from {table} where {col}=?',(key,))
+            self.count_visibility()
             if group:self.reload_edits()
             else:self.update(self.page,True)
         apply(not hidden)
@@ -246,7 +253,8 @@ class Organiser:
             self.filter.set_text('');self.gstart=0
             self.player.set('mute','yes' if self.prefs['muted'] else 'no')
             self.player.set('hwdec','auto-safe' if self.prefs['hardware'] else 'no')
-            self.read_groups();self.choose('All channels');self.paint_meter()
+            self.read_groups();self.choose('All channels');self.paint_meter();self.appearance();self.count_visibility()
+            self.intervals.set_selected((30,60,120).index(self.prefs['interval']))
             d.close();self.notice.set_text('Preferences restored. Previous settings saved in backups.')
         def choose(action):
             if self.busy:
