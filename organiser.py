@@ -1,5 +1,5 @@
 """Local playlist edits and portable data controls."""
-from gi.repository import Gdk, Gio, Gtk
+from gi.repository import Gdk, Gio, Gtk, GLib
 from widgets import add, box, button, label, scroll, later, background
 from library import db, group_hidden
 import contextlib
@@ -45,51 +45,136 @@ class Organiser:
         dest.connect('drop',drop)
         widget.add_controller(dest)
 
-    def rename_item(self,kind,key,original,done):
-        d,panel=self.dialog('Rename '+kind.lower())
-        current=self.labels.get(key,'') if kind=='Group' else key
-        if kind=='Channel':
-            r=self.state.execute('select title from aliases where k=?',(key,)).fetchone()
-            current=r[0] if r else ''
-        field=Gtk.Entry(text=current or original,max_length=200)
-        hint=label('Blank restores the provider name.' if kind!='Custom group' else 'Choose a unique name.','muted')
-        def save():
-            title=field.get_text().strip()
+    def change_name(self,kind,key,title):
+        if kind=='Custom':
+            if not title or (title!=key and title in self.names):
+                return False
             with self.state:
-                if kind=='Custom group':
-                    if not title or (title!=key and title in self.names):
-                        hint.set_text('Enter a unique name.');return
-                    self.state.execute('update collections set name=? where name=?',(title,key))
-                    self.state.execute('update members set name=? where name=?',(title,key))
-                    self.state.execute("update ordering set item=? where kind='Custom' and item=?",(title,key))
-                    if self.mode=='Custom' and self.group==key:self.group=title
-                else:
-                    table,col=('labels','g') if kind=='Group' else ('aliases','k')
-                    self.state.execute(f'delete from {table} where {col}=?',(key,))
-                    if title and title!=original:self.state.execute(f'insert into {table} values(?,?)',(key,title))
-            d.close();self.reload_edits();done()
-        field.connect('activate',lambda *_:save())
-        add(panel,field,hint,add(box(False,8),label('','',True),button('Cancel',d.close),button('Save',save,'primary')))
-        d.present();field.select_region(0,-1)
+                self.state.execute('update collections set name=? where name=?',(title,key))
+                self.state.execute('update members set name=? where name=?',(title,key))
+                self.state.execute("update ordering set item=? where kind='Custom' and item=?",(title,key))
+            if self.mode=='Custom' and self.group==key:self.group=title
+        else:
+            original=key
+            if kind=='Channel':
+                with contextlib.closing(db('channels')) as c:
+                    r=c.execute('select name from ch where k=? limit 1',(key,)).fetchone()
+                if not r:return False
+                original=r[0]
+            table,col=('labels','g') if kind=='Group' else ('aliases','k')
+            with self.state:
+                self.state.execute(f'delete from {table} where {col}=?',(key,))
+                if title and title!=original:self.state.execute(f'insert into {table} values(?,?)',(key,title))
+        self.reload_edits()
+        return True
 
-    def edit_channel(self,row):
-        d,panel=self.dialog('Channel options')
-        key=row[0]
-        with contextlib.closing(db('channels')) as c:
-            r=c.execute('select name from ch where k=? limit 1',(key,)).fetchone()
-        if not r:d.close();return
-        hidden=self.state.execute('select 1 from excluded where k=?',(key,)).fetchone()
-        def hide():
+    def init_undo(self):
+        self.undo_timer=None
+        self.undo_actions=[]
+        self.undo_label=label('','live',True)
+        self.undo_label.set_hexpand(False);self.undo_label.set_max_width_chars(42)
+        self.undo_label.set_width_chars(-1)
+        self.undo_button=button('Undo',self.undo_hide,'flat')
+        self.undo_bar=add(box(False,3),self.undo_button,self.undo_label,label('','',True))
+        self.undo_bar.set_visible(False)
+        return self.undo_bar
+
+    def update_undo(self):
+        if self.undo_timer:
+            GLib.source_remove(self.undo_timer)
+            self.undo_timer=None
+        active=bool(self.undo_actions)
+        self.undo_bar.set_visible(active)
+        self.position.set_visible(not active)
+        if active:
+            message=self.undo_actions[-1][0]
+            self.undo_label.set_text(message)
+            self.undo_label.set_tooltip_text(message)
+            def expire():
+                self.undo_timer=None
+                self.undo_actions.clear()
+                self.update_undo()
+                return False
+            self.undo_timer=GLib.timeout_add_seconds(10,expire)
+
+    def undo_hide(self):
+        if self.undo_actions:
+            _,restore=self.undo_actions.pop()
+            restore()
+            self.update_undo()
+
+    def hide_item(self,kind,key,title):
+        group=kind=='Group'
+        table,col=('hidden','g') if group else ('excluded','k')
+        hidden=self.state.execute(f'select 1 from {table} where {col}=?',(key,)).fetchone()
+        def apply(hide):
             with self.state:
-                self.state.execute('delete from excluded where k=?' if hidden else
-                                   'insert or ignore into excluded values(?)',(key,))
-            d.close();self.update(self.page,True)
-        def rename():
-            d.close();self.rename_item('Channel',key,r[0],lambda:None)
-        add(panel,label(row[1],'live',True),button('Rename channel',rename),
-            button('Show channel' if hidden else 'Hide channel',hide),
-            label('Hidden channels stay in saved lists and history.','muted'),button('Close',d.close))
-        d.present()
+                if hide:self.state.execute(f'insert or ignore into {table} values(?)',(key,))
+                else:self.state.execute(f'delete from {table} where {col}=?',(key,))
+            if group:self.reload_edits()
+            else:self.update(self.page,True)
+        apply(not hidden)
+        self.undo_actions.append((('Shown  ·  ' if hidden else 'Hidden  ·  ')+title,
+                                  lambda:apply(bool(hidden))))
+        self.update_undo()
+
+    def quick_row(self,normal,kind,key,title,done=None):
+        """One editable row. Keep the underlying list and scroll position intact."""
+        outer=Gtk.Stack(hexpand=True,hhomogeneous=False,vhomogeneous=False)
+        outer.add_named(normal,'row')
+        actions=box(False,0)
+        normal.append(actions)
+        normal.add_css_class('editable-row')
+        def icon(name,tip,callback):
+            b=button('',callback,'flat',tip)
+            b.set_icon_name(name+'-symbolic')
+            b.add_css_class('quick')
+            b.update_property([Gtk.AccessibleProperty.LABEL],[tip])
+            return b
+        def begin():
+            if outer.get_visible_child_name()!='row':return
+            entry=Gtk.Entry(text=title,hexpand=True,width_chars=3,max_width_chars=5)
+            entry.add_css_class('quick-name')
+            if kind!='Custom':
+                entry.set_placeholder_text('Original name')
+                entry.set_tooltip_text('Clear to restore the provider name')
+            editor=box(False,2)
+            def cancel():
+                if editor.get_parent() is outer:
+                    outer.set_visible_child_name('row')
+                    outer.remove(editor)
+                    pencil.grab_focus()
+            def save():
+                if editor.get_parent() is not outer:return
+                if not self.change_name(kind,key,entry.get_text().strip()):
+                    entry.add_css_class('invalid')
+                    entry.set_tooltip_text('Choose a unique, non-empty name')
+                    entry.grab_focus()
+                    return
+                if done:done()
+            def escape(_ctl,code,*_):
+                if code!=Gdk.KEY_Escape:return False
+                cancel();return True
+            keys=Gtk.EventControllerKey()
+            keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+            keys.connect('key-pressed',escape)
+            editor.add_controller(keys)
+            entry.connect('activate',lambda *_:save())
+            entry.connect('changed',lambda *_:entry.remove_css_class('invalid'))
+            add(editor,entry,icon('object-select','Save name',save),icon('window-close','Cancel rename',cancel))
+            outer.add_named(editor,'editor')
+            outer.set_visible_child_name('editor')
+            entry.grab_focus();entry.select_region(0,-1)
+        noun='channel' if kind=='Channel' else 'group'
+        pencil=icon('document-edit','Rename '+noun,begin)
+        actions.append(pencil)
+        if kind!='Custom' and not done:
+            hidden=kind=='Channel' and self.state.execute('select 1 from excluded where k=?',(key,)).fetchone()
+            eye=icon('view-reveal' if hidden else 'view-conceal',
+                     ('Show ' if hidden else 'Hide ')+noun,lambda:self.hide_item(kind,key,title))
+            if hidden:eye.add_css_class('revealed')
+            actions.append(eye)
+        return outer
 
     def tools_dialog(self):
         d,panel=self.dialog('Playlist tools',590,550)
@@ -116,13 +201,10 @@ class Organiser:
                   for n in self.ordered(k,items) if term in (self.named(k,n)+' '+n).casefold()]
             if start:group_list.append(button('Previous groups',lambda:draw(start-100)))
             for k,n in rows[start:start+100]:
-                def rename(kind=k,key=n):
-                    self.rename_item('Custom group' if kind=='Custom' else 'Group',key,key,lambda:draw(start))
                 title=label(self.named(k,n),'',True);title.set_tooltip_text(n)
-                line=add(box(False,10),label('⠿','muted'),title,label('Custom' if k=='Custom' else 'Provider','muted'),
-                         button('Rename',rename,'flat'))
+                line=add(box(False,10),label('⠿','muted'),title,label('Custom' if k=='Custom' else 'Provider','muted'))
                 self.drag_group(line,k,n,lambda:(self.draw_groups(),draw(start)))
-                group_list.append(line)
+                group_list.append(self.quick_row(line,k,n,self.named(k,n),lambda:draw(start)))
             if start+100<len(rows):group_list.append(button('More groups',lambda:draw(start+100)))
         search.connect('search-changed',lambda *_:draw());draw()
         scopes=['Group','Channel','Country','Language']
@@ -157,6 +239,7 @@ class Organiser:
             from preferences import defaults
             self.snapshot()
             portable.restore(self.state,data)
+            self.undo_actions.clear();self.update_undo()
             self.prefs.clear();self.prefs.update(defaults|data['options'])
             self.volume.set_value(self.prefs['volume']);self.update_speaker()
             self.top.set_position(self.prefs['sidebar_width'])

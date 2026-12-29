@@ -43,3 +43,9 @@ scale highlight {background:#9786ff;}
 .hud .cap {color:#bac0da;}
 .hud progressbar trough {background:#40455b;min-height:4px;border-radius:6px;}
 .hud progressbar progress {background:#9d88ff;min-height:4px;border-radius:6px;}
+button.quick {min-width:20px;min-height:24px;padding:2px 3px;border-radius:6px;color:#b3bad0;}
+.editable-row button.quick {opacity:0.35;}
+.editable-row:hover button.quick,.editable-row:focus-within button.quick,button.quick.revealed {opacity:1;}
+button.quick:hover {color:#ffffff;background:#433974;}
+entry.quick-name {min-width:12px;padding:4px 6px;color:#ffffff;border-color:#9685ff;}
+entry.quick-name.invalid {border-color:#ef8a87;}

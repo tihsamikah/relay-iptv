@@ -1,4 +1,4 @@
-# Relay IPTV v0.4
+# Relay IPTV v0.4.1
 
 Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG-TS channels in the main window. It uses libmpv for rendering, FFmpeg for timestamp correction and curl for the stream connection. It selects the first video and audio tracks. HLS playlists, DRM, catch-up and on-demand libraries are outside this version’s playback support.
 
@@ -38,7 +38,8 @@ Arrow keys control playback in full screen or when video has focus. Click **Info
 
 ## Playlist tools
 
-- Click **⋯** on a channel to rename or hide it. Click **Playlist tools → Hidden channels** to bring it back. The **Duplicates** view groups all visible entries with matching provider names, ignoring case. Different qualities can share a name. Nothing gets removed automatically.
+- Click the **pencil** on a channel or group to rename it in place. Press Enter or click the tick to save. Escape or the cross cancels. Clear a channel or provider group name and save to restore its original label.
+- Click the **crossed-out eye** to hide a channel or provider group immediately. **Undo** stays below the channel list for ten seconds. Use **Manage → Provider groups** to show hidden groups later. Click **Playlist tools → Hidden channels** to bring it back. The **Duplicates** view groups all visible entries with matching provider names, ignoring case. Different qualities can share a name. Nothing gets removed automatically.
 - Drag a group onto another in the same section to reorder it. **Playlist tools → Groups** lets you rename groups. Use **Bulk visibility** to tick multiple groups or show and hide all filtered groups.
 - **Hide rules** stay active after refresh. Group and channel rules apply to parts of the original name. Country and language rules match whole tags in provider group names or country and language metadata from imported playlists. Use the spelling supplied by the provider. Refresh older playlists to load any available metadata. Rules hide channels from normal browsing while leaving saved lists accessible.
 - **Export & backup → Export current results as M3U** saves the current group or view with its search and visibility filters across every page. This file contains playable stream URLs and may expose provider credentials. Store it privately and transfer it only to a trusted device. An exported playlist does not enforce Relay’s connection limits.

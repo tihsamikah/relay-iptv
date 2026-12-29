@@ -43,7 +43,7 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
         self.side=style(box(True),'side');self.side.set_size_request(184,-1)
         inner=box(True,6,14);self.side.append(inner)
         mark=Gtk.Image.new_from_file(str(HERE/'relay.svg'));mark.set_pixel_size(36)
-        brand=add(box(False,10),mark,label('Relay','brand',True),label('v0.4','muted'))
+        brand=add(box(False,10),mark,label('Relay','brand',True),label('v0.4.1','muted'))
         brand.set_margin_bottom(12);inner.append(brand)
         for name,icon in [('All channels','▦'),('Favourites','★'),('Recent','◷')]:
             b=button('',lambda n=name:self.choose(n),'nav')
@@ -80,7 +80,7 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
         self.dates=add(box(False,6),self.clock,button('− 1 day',lambda:self.shift(-86400)),button('‹  1 h',lambda:self.shift(-3600)),
                        button('Now',lambda:self.shift(0)),button('1 h  ›',lambda:self.shift(3600)),button('+ 1 day',lambda:self.shift(86400)))
         self.axis=box();self.axis.set_visible(False);self.dates.set_visible(False)
-        add(self.main,self.header,self.search,self.notice,self.dates,self.axis,self.view,add(box(False,8),self.position,self.prev,self.next))
+        add(self.main,self.header,self.search,self.notice,self.dates,self.axis,self.view,add(box(False,8),self.position,self.init_undo(),self.prev,self.next))
         self.foot=style(box(),'footer');bar=box(False,12,10);self.foot.append(bar);body.append(self.foot)
         self.track=label('Choose a channel to play','channel',True)
         self.detail=label('Select a channel or open the TV guide','muted',True)
@@ -188,7 +188,10 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
             if jobs:self.load(jobs)
     def tick(self):
         self.schedule()
-        if self.loaded and not self.busy:self.update(self.page,True)
+        focus=self.win.get_focus()
+        entry=focus.get_ancestor(Gtk.Entry) if focus else None
+        if self.loaded and not self.busy and not (entry and entry.has_css_class('quick-name')):
+            self.update(self.page,True)
         return True
     def session(self):
         return dict(mode=self.mode,group=self.group,page=self.page,term=self.search.get_text(),last=self.last,
@@ -238,7 +241,8 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
             if g==self.group and mode==self.mode:style(b,'active')
             b.set_child(add(box(False,5),label(self.named(mode,g),'',True),label(n,'num')))
             self.drag_group(b,mode,g,lambda:self.draw_groups(self.gstart))
-            self.groupbox.append(b)
+            b.set_hexpand(True)
+            self.groupbox.append(self.quick_row(add(box(),b),mode,g,self.named(mode,g)))
         if start+100<len(groups):self.groupbox.append(button('More groups  ↓',lambda:self.draw_groups(start+100),'flat'))
         self.gscroll.get_vadjustment().set_value(0)
     def choose(self,mode,g=None,term='',page=0):
@@ -304,12 +308,12 @@ class Relay(Gtk.Application,Preferences,Sources,Connections,Organiser,Viewing):
             if self.guide:
                 channel.set_size_request(200,-1);channel.set_hexpand(False)
                 channel.set_overflow(Gtk.Overflow.HIDDEN)
-                line.set_child(add(box(False,7),channel,timeline(start,show or [])))
+                content=add(box(False,7),channel,timeline(start,show or []))
             else:
-                channel.append(style(button('⋯',lambda r=row:self.edit_channel(r),'flat','Rename or hide'),'compact'))
                 channel.append(style(button('+',lambda r=row:self.manage(r),'flat','Add to custom group'),'compact'))
                 channel.append(style(button('▶',lambda r=row:self.play(r),'flat','Play channel'),'play','compact'))
-                line.set_child(channel)
+                content=channel
+            line.set_child(self.quick_row(content,'Channel',k,name))
             self.list.append(line)
         if not rows:self.list.append(label('No channels found. Try another group or search.','muted'))
         self.position.set_text(f'{page*SIZE+1:,} – {page*SIZE+len(rows):,}   of   {total:,}' if total else '0 channels')

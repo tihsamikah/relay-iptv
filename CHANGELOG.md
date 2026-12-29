@@ -1,5 +1,10 @@
 # Relay IPTV changelog
 
+## 0.4.1
+
+- Added inline name editing on channel and group rows, including the TV guide.
+- Added one-click hiding for channels and provider groups with a ten-second undo action.
+
 ## 0.4.0
 
 - Added a live statistics overlay with decoder, bitrate, buffering and recovery details.
