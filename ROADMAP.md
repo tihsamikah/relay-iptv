@@ -1,3 +1,19 @@
+# Desktop roadmap
+
+- v0.9 will focus on multiple providers and unified playlists.
+- v1.0 will focus on Arch packaging, updates, stability and documentation.
+
+# Relay IPTV 0.8 checklist
+
+- [x] Live recording over the active connection.
+- [x] Scheduled recordings with padding, repeats and conflict checks.
+- [x] Local recording library with resume and watched filters.
+- [x] Configurable timeshift controls and RAM clip export.
+- [x] Named favourite lists with independent order and guides.
+- [x] Optional signal checks and recovery history.
+- [x] KDE tray and optional login launch.
+- [x] Full-screen browser, channel numbers, volume overlay and sleep timer.
+
 # Relay IPTV 0.7 checklist
 
 - [x] Add an in-app Keyboard Shortcuts page listing every shortcut, grouped by task. Show when a shortcut depends on full screen, video focus or another mode.

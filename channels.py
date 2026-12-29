@@ -18,6 +18,7 @@ def rearrange(keys,moving,before=None):
 
 class Channels:
     def move_channels(self,keys,before=None):
+        if self.mode=='Stars':return self.order_favs(keys,before)
         if self.busy or getattr(self,'sorting',False):return
         self.sorting=True
         self.notice.set_text('Saving custom order…')

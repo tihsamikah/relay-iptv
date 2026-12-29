@@ -57,6 +57,16 @@ scrollbar.vertical slider {min-width:8px;min-height:28px;}
 .information .channel {font-size:13px;font-feature-settings:"tnum";}
 .hud.mini {padding:6px;}
 stacksidebar list {background:transparent;}
-stacksidebar row {padding:7px 12px;border:0;border-radius:8px;margin:1px;}
+stacksidebar row {padding:4px 12px;border:0;border-radius:8px;margin:1px;}
 stacksidebar row:selected label {color:white;font-weight:600;}
 .footer scale {margin:0 5px;}
+button.rec {color:#ff8989;background:#42202e;border-color:#653043;}
+button.rec:hover {background:#6b263a;}
+.recording {color:#f35f78;font-weight:bold;}
+.recordcard {padding:12px;border:1px solid #484960;border-radius:12px;}
+.hud.big button {font-size:16px;padding:9px 12px;}
+.hud.big .title {font-size:30px;}
+.osd {padding:12px 22px;font-size:21px;font-weight:700;}
+.drawer {padding:16px;}
+.drawer button.flat {padding:10px 12px;border-radius:8px;}
+.drawer .channel {font-size:16px;}

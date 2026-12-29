@@ -149,6 +149,7 @@ class Browse:
         gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         def pressed(ctrl,n,x,y):
             if ctrl.get_current_button()==3:
+                if isinstance(line.pick(x,y,Gtk.PickFlags.DEFAULT),Gtk.DrawingArea):return
                 ctrl.set_state(Gtk.EventSequenceState.CLAIMED)
                 self.context_menu(line,row,x,y)
             elif ctrl.get_current_button()==1:
@@ -167,7 +168,7 @@ class Browse:
         def run(fn):
             menu.popdown();later(fn,row)
         for name,fn in [('Play',self.play),('Guide & matching',self.listings),('Alternative streams',self.alternatives),
-                        ('Channel number',self.set_number),('Channel logo',self.logo_manager),('Select',self.mark),('Add to group',self.manage),('Hide / show',lambda item:self.hide_item('Channel',item[0],item[1]))]:
+                        ('Favourite lists',self.fav_menu),('Channel number',self.set_number),('Channel logo',self.logo_manager),('Select',self.mark),('Add to group',self.manage),('Hide / show',lambda item:self.hide_item('Channel',item[0],item[1]))]:
             panel.append(button(name,lambda action=fn:run(action),'flat'))
         menu.connect('closed',lambda w:w.unparent() if w.get_parent() else None)
         menu.set_child(panel);menu.popup()

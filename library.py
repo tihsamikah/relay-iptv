@@ -13,6 +13,9 @@ def settings():
     c=db('settings')
     c.executescript('create table if not exists fav(k text primary key);create table if not exists recent(k text primary key,t real);')
     c.executescript("""
+        create table if not exists favsets(name text primary key,icon integer,colour integer);
+        create table if not exists favitems(name text,k text,rank integer,primary key(name,k));
+        create index if not exists favsort on favitems(name,rank);
         create table if not exists positions(k text primary key,n integer);
         create table if not exists numbers(k text primary key,n integer unique);
         create table if not exists artwork(k text primary key,path text);
@@ -155,6 +158,9 @@ def selection(c,mode,group,term):
         else:
             c.create_function('tag_matches',2,lambda v,t:int(match_tag(v,t)))
             insights.filter_terms(c,columns,json.loads(row[0]),filters,args)
+    elif mode=='Stars':
+        sql+='join s.favitems fm on fm.k=ch.k '
+        filters.append('fm.name=?');args.append(group)
     elif mode=='Custom':
         filters.append('ch.k in (select k from s.members where name=?)');args.append(group)
     elif group is not None:filters.append('ch.g=?');args.append(group)
@@ -187,6 +193,7 @@ def selection(c,mode,group,term):
         sql+=' and ch.fold in (select ch.fold'+sql+' group by ch.fold having count(*)>1)'
         args=args+args
         order=' order by ch.fold,ch.rowid'
+    if mode=='Stars':order=' order by fm.rank'
     if mode=='Recent':order=' order by r.t desc'
     fields="""select ch.k,coalesce((select title from s.aliases where k=ch.k),ch.name),
         coalesce((select title from s.labels where g=ch.g),ch.g),ch.id,ch.url,

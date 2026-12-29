@@ -32,14 +32,16 @@ class Viewing:
         self.hud_sound=button('',self.toggle_mute)
         self.hud_pause=button('Pause',self.pause)
         self.hud_star=button('☆',self.save_playing)
+        self.hud_record=button("● Rec",self.record_dialog,"rec")
         self.cards=box(False,8)
         self.rail=Gtk.ScrolledWindow(min_content_height=64,vscrollbar_policy=Gtk.PolicyType.NEVER)
         self.rail.set_child(self.cards);self.rail.set_visible(False)
-        add(self.hud,self.rail,self.seek_bar(),add(box(False,10),self.hud_name,self.hud_time),
+        add(self.hud,self.rail,add(box(False,10),self.hud_name,self.hud_time,
+                button('Browse',self.drawer_open),button('Sleep',self.timer_dialog)),self.seek_bar(),
             self.hud_show,self.hud_progress,
             add(box(False,6),button('‹',lambda:self.step(-1),'','Previous channel'),
                 button('›',lambda:self.step(1),'','Next channel'),
-                self.hud_pause,button('Last',self.last_channel),self.hud_star,
+                self.hud_pause,self.hud_record,button('Last',self.last_channel),self.hud_star,
                 button('Recent',self.carousel),button('Favourites',self.quick_favourites),button('Guide',self.open_guide),
                 self.hud_status,button('−',lambda:self.adjust_volume(-5)),
                 self.hud_sound,button('+',lambda:self.adjust_volume(5)),
@@ -135,6 +137,10 @@ class Viewing:
         if self.hide_timer:
             GLib.source_remove(self.hide_timer);self.hide_timer=None
         self.screen.set_cursor_from_name('default')
+        if self.prefs['large_hud']:self.hud.add_css_class('big')
+        else:self.hud.remove_css_class('big')
+        if self.drawer.get_visible():
+            self.hud.set_visible(False);return
         self.hud.set_visible(self.full)
         if not self.full:self.rail.set_visible(False)
         self.small.set_visible(self.mini)
@@ -152,7 +158,7 @@ class Viewing:
                 self.screen.set_cursor_from_name('none')
                 self.player.area.grab_focus()
             return False
-        self.hide_timer=GLib.timeout_add(3500,hide)
+        self.hide_timer=GLib.timeout_add(self.prefs["hud_seconds"]*1000,hide)
 
     def update_hud(self):
         if not self.playing:return
@@ -177,7 +183,7 @@ class Viewing:
             self.hud_progress.set_fraction(max(0,min(1,(now-a)/max(b-a,1))))
         else:
             self.hud_time.set_text(time.strftime('%H:%M'));self.hud_show.set_text(g)
-        self.hud_status.set_text(self.detail.get_text())
+        self.hud_status.set_text(self.rec_status.get_text() if self.capture else self.detail.get_text())
         self.hud_sound.set_label('Muted' if self.prefs['muted'] else f"{self.prefs['volume']}%")
         self.hud_pause.set_label('Play' if self.player.paused else 'Pause')
 
@@ -219,9 +225,10 @@ class Viewing:
                 b=button('',lambda r=row:choose(r),'flat')
                 b.set_child(label(row[1],'',True));items.append(b)
             if (page+1)*SIZE<total:items.append(button('Next',lambda:draw(page+1)))
-        draw(0);panel.append(button('Close',d.close));d.present()
+        draw(0);panel.append(button('Favourite lists',self.fav_menu));panel.append(button('Close',d.close));d.present()
 
     def step(self,delta):
+        if self.playing and self.prefs['only_favourites']:return self.surf(delta)
         if not self.playing or not self.total:return
         pos=self.zap_target
         if pos is None:

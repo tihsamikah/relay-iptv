@@ -1,8 +1,27 @@
-# Relay IPTV v0.7.0
+# Relay IPTV v0.8.0
 
 Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG-TS channels in the main window. It uses libmpv for rendering, FFmpeg for timestamp correction and curl for the stream connection. It uses the first video track and passes through compatible audio and subtitle tracks. HLS playlists, DRM, catch-up and on-demand libraries are outside this version’s playback support.
 
-## New in v0.7
+## New in v0.8
+
+### Recording and scheduling
+
+- Choose **● Rec** or **Ctrl+R** while watching. Record until stopped, for a duration or until the guide programme ends. The elapsed time, file size and free disk space appear above the playback bar. Select **■ REC** to stop. **Save last 90 seconds from RAM** saves up to 90 seconds from the newest available packets. Clip boundaries follow available keyframes.
+- Playback and timeshift use RAM. Explicit recordings use the existing MPV demuxer, share the active connection and save MPEG-TS without re-encoding. A recording follows the incoming live feed even while playback is paused. Recording, switching and stopping share a single session. An interrupted connection can leave a partial file. Recovery can resume live playback but does not silently splice a new stream into the recording.
+- **Settings → Recordings** controls the destination and default padding. The initial directory is Relay IPTV inside your Videos folder. Recordings are private files. The recorder checks for at least 128 MiB free and stops if space runs low.
+- Right-click a programme in the guide or select **Schedule recording** in programme details. Pick the station if several channels match. Choose once, daily or weekly, then adjust padding. Repeats follow local clock time. Timing is approximate because channel startup, network delay and keyframes vary. Add padding to cover the beginning and end.
+- Use **Recordings → Schedule** to review or cancel jobs. Relay checks padded overlaps and can replace conflicting schedules after confirmation. It handles one recording at a time. A scheduled programme can switch the live channel. An existing recording takes priority. Keep the PC awake, Relay running and the provider connection available. A missed job can start late if Relay opens while the programme is still scheduled.
+- **Recordings** shows library titles, artwork and descriptions when supplied, resolution, duration, size, watched state and interruptions. Play or resume in a local window without opening a provider stream. Any existing live session continues while muted. Rename edits the library title. Delete removes the file after confirmation. The library, schedules and recovery history stay on this machine.
+
+### Desktop viewing
+
+- **Settings → Timeshift** adjusts J and K independently. Use the wheel over the timeline to seek. Hover for an estimated clock time. The RAM display estimates the additional pause time at the current bitrate and indicates when the packet budget approaches its limit.
+- Select **☷** beside Favourites, or right-click a channel and choose **Favourite lists**. Create lists with coloured symbols, add a channel to several lists, drag to reorder and open a list in TV guide mode. Optional favourite surfing uses the last selected list. Choose Favourites in the sidebar to return to the original starred channels.
+- **Settings → Recovery** offers opt-in frozen-picture, black-screen and audio-loss checks. They begin on the next channel with automatic recovery enabled. Video samples require a visible player. Stills, fades and quiet scenes can trigger false alarms. Audio detection skips intentional mute. Check **Recovery history** for the last 100 incidents. Only approved alternatives can be selected automatically.
+- **Settings → Desktop** controls the KDE tray, close behaviour and optional login launch. The tray shows playback and recording status with local controls. Use **↘** to minimise to the tray. An idle scheduled recording may briefly map the window to initialise video before returning to the tray. Login launch and close-to-tray start disabled. The indicator needs GTK 3 and AyatanaAppIndicator3 introspection bindings. Core playback uses GTK 4.
+- In full screen use **B** for the on-screen channel browser with now and next listings. Enter assigned channel numbers using digits. **Ctrl+T** sets the sleep timer for 15, 30, 60 or 90 minutes. Playback stops after an active recording finishes. Change button size and auto-hide time in **Settings → Toolbar**.
+
+## Features from v0.7
 
 ### Timeshift and RAM
 
@@ -74,12 +93,15 @@ When switching, Relay closes its old connection, waits two seconds by default, t
 
 ## Full-screen viewing and statistics
 
-Move the pointer to show the controls. They and the cursor hide after 3.5 seconds of inactivity. The banner displays the channel, current programme, progress and remaining minutes when the guide has a matching entry. Use the star to toggle a favourite and **Favourites** to tune a saved channel.
+Move the pointer to show the controls. They and the cursor hide after five seconds of inactivity by default. The banner displays the channel, current programme, progress and remaining minutes when the guide has a matching entry. Use the star to toggle a favourite and **Favourites** to tune a saved channel.
 
 | Shortcut | Action |
 | --- | --- |
 | P | Toggle picture-in-picture |
 | R | Restart the current stream |
+| Ctrl+R | Recording controls |
+| B / digits | Full-screen browser / numbered channel |
+| Ctrl+T | Sleep timer |
 | F1 / Ctrl+, | Shortcuts / Settings |
 | J / K / End | Back 30 seconds / forward 30 seconds / Go Live |
 | I | Toggle live stream information |
@@ -120,7 +142,7 @@ Only import trusted sources. HTTP sends credentials unencrypted. The Xtream logi
 
 Keep the local data directory private. M3U sources and stream URLs can contain plaintext credentials. Xtream uses account references and stream IDs. Logo requests contact the hosts specified by your provider. Databases and cached images are in ~/.local/share/relay-iptv or the equivalent XDG_DATA_HOME location.
 
-Run ./install.sh to rebuild the native video bridge and update the per-user launcher. Requires Python 3, PyGObject, Pycairo, GTK 4, GdkPixbuf, curl, FFmpeg, MPV with libmpv headers, libepoxy, GCC, pkg-config and libsecret. Run ./build.sh before starting ./relay.py directly on a different machine. Close Relay before reinstalling. No system service or login autostart is required.
+Run ./install.sh to rebuild the native video bridge and update the per-user launcher. Requires Python 3, PyGObject, Pycairo, GTK 4, GdkPixbuf, curl, FFmpeg with ffprobe, MPV with libmpv headers, libepoxy, GCC, pkg-config and libsecret. Run ./build.sh before starting ./relay.py directly on a different machine. Close Relay before reinstalling. No system service or login autostart is required.
 
 ## Development
 

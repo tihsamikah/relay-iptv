@@ -1,6 +1,7 @@
 """Embedded video and a bounded live-stream recovery loop."""
 import ctypes as ct
 import threading
+from recovery import Signal
 from tuning import playback_options, WINDOWS, BUDGETS
 import json, os, subprocess, time
 from pathlib import Path
@@ -8,7 +9,7 @@ from gi.repository import Gtk,GLib
 
 bridge=ct.CDLL(str(Path(__file__).with_name('video.so')))
 P,S,I=ct.c_void_p,ct.c_char_p,ct.c_int
-for name,ret,args in [('seek',I,[P,ct.c_double]),('text',None,[P,S,P,ct.c_size_t]),('create',P,[]),('pending',I,[P]),('render',I,[P]),
+for name,ret,args in [('signature',I,[]),('dump',I,[P,S,S,S]),('local',I,[P,S]),('seek',I,[P,ct.c_double]),('text',None,[P,S,P,ct.c_size_t]),('create',P,[]),('pending',I,[P]),('render',I,[P]),
                       ('set',None,[P,S,S]),('get',ct.c_double,[P,S]),('load',I,[P,I]),
                       ('stop',None,[P]),('destroy',None,[P])]:
     fn=getattr(bridge,'video_'+name)
@@ -55,6 +56,7 @@ class Pipeline:
 
 class Player:
     def __init__(self,prefs,report,guard,opened,record):
+        self.quiet=False;self.sampled=0;self.signature=-1;self.incident=lambda reason:None
         self.record=record
         self.opened=opened
         self.guard=guard;self.generation=0;self.released={};self.ref=None
@@ -84,6 +86,8 @@ class Player:
     def render(self,*_):
         if self.handle:
             self.frames+=bridge.video_render(self.handle);self.draws+=1
+            if self.pipe and (self.prefs['freeze'] or self.prefs['black']) and time.monotonic()-self.sampled>=.8:
+                self.signature=bridge.video_signature();self.sampled=time.monotonic()
         return True
     def set(self,key,value):
         if self.handle:bridge.video_set(self.handle,key.encode(),str(value).encode())
@@ -145,9 +149,11 @@ class Player:
         self.set('demuxer-max-back-bytes',1048576 if self.minutes else 0)
         self.set('cache-secs',self.minutes*60+self.target if self.minutes else 3600)
 
-        self.set('mute','yes' if self.prefs['muted'] else 'no')
+        self.set('mute','yes' if self.quiet or self.prefs['muted'] else 'no')
         self.set('pause','no');self.set('volume',self.prefs['volume'])
         self.configure(False)
+        self.signal=Signal();self.signature=-1
+        self.set('af','@relay:lavfi=[astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=Peak_level]' if self.prefs['audio_loss'] else '')
         self.frames=0;self.raised=False
         self.set('aid','auto');self.set('sid','auto')
         self.last_move=time.monotonic();self.previous=None;self.healthy=0
@@ -169,6 +175,7 @@ class Player:
         self.url=None;self.wait_until=0;self.paused=False;self.disconnect()
     def pause(self):
         if not self.pipe:return
+        self.signal=Signal()
         self.paused=not self.paused
         self.set('pause','yes' if self.paused else 'no')
         self.last_move=time.monotonic()
@@ -198,8 +205,11 @@ class Player:
         pos=self.get('video-pts')
         if pos<0:pos=self.get('time-pos')
         if pos>=0 and pos!=self.previous:
+            reason=self.signal.check(self,now)
+            if reason and self.prefs['recover'] and self.retries<3:
+                self.interrupt(reason,now);return True
             self.raised=False;self.previous=pos;self.last_move=now;self.healthy+=1
-            if self.healthy>=60:self.retries=0
+            if self.healthy>=60 and not self.signal.since:self.retries=0
             self.record('playing',self.pipe.bitrate)
             cache=self.get('demuxer-cache-duration')
             width,height=int(self.get('width')),int(self.get('height'))
@@ -216,12 +226,15 @@ class Player:
             if self.previous is not None:self.record('stalled')
             if elapsed>2:self.report('Buffering…')
             if elapsed>=limit or (closed and elapsed>3):
-                self.disconnect()
-                if self.record('failure'):return True
-                if self.prefs['recover'] and self.retries<3:
-                    self.retries+=1;delay=2**self.retries
-                    self.wait_until=now+delay
-                    self.report(f'Stream stalled  ·  retrying in {delay}s')
-                else:
-                    self.url=None;self.report('Stream stopped. Select the channel to retry.')
+                self.interrupt('Connection closed' if closed else 'Video clock stopped',now)
         return True
+
+    def interrupt(self,reason,now):
+        self.incident(reason);self.disconnect()
+        if self.record('failure'):return
+        if self.prefs['recover'] and self.retries<3:
+            self.retries+=1;delay=2**self.retries
+            self.wait_until=now+delay
+            self.report(f'{reason}  ·  retrying in {delay}s')
+        else:
+            self.url=None;self.report('Stream stopped. Select the channel to retry.')

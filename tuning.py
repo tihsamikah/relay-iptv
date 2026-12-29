@@ -35,3 +35,9 @@ LIMITS.update(window=(0,4),ram=(0,5),theme=(0,2),accent=(0,3),scale=(80,130),
 DEFAULTS.update(window=1,ram=2,theme=0,accent=0,scale=100,lead=5,sort=0,
                 pin=False,disk_logos=False,show_restart=True,show_info=True,
                 show_mini=True,show_volume=True,show_seek=True)
+
+LIMITS.update(pad_before=(0,60),pad_after=(0,60),back=(5,300),forward=(5,300),
+              hud_seconds=(1,30),detect_seconds=(5,180))
+DEFAULTS.update(pad_before=0,pad_after=0,back=30,forward=30,hud_seconds=5,
+                detect_seconds=30,black=False,freeze=False,audio_loss=False,
+                tray=True,hide_close=False,only_favourites=False,large_hud=True)

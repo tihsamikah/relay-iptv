@@ -96,3 +96,61 @@ int video_seek(Video *v,double seconds){
     const char *cmd[]={"seek",position,"absolute+exact",NULL};
     return mpv_command_async(v->m,2,cmd);
 }
+
+int video_dump(Video *v,const char *from,const char *until,const char *path){
+    const char *cmd[]={"dump-cache",from,until,path,NULL};
+    return mpv_command_async(v->m,4,cmd);
+}
+
+int video_local(Video *v,const char *path){
+    const char *cmd[]={"loadfile",path,"replace",NULL};
+    return mpv_command_async(v->m,3,cmd);
+}
+
+/* One tiny, downsampled frame for opt-in monitoring. No pixels leave the
+ * render thread. Return -1 for unavailable, 0 for black, or a signature. */
+int video_signature(void){
+    GLint vp[4],read,draw,bound,pack;
+    glGetIntegerv(GL_VIEWPORT,vp);
+    if(vp[2]<32 || vp[3]<18)return -1;
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&read);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&draw);
+    glGetIntegerv(GL_RENDERBUFFER_BINDING,&bound);
+    glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING,&pack);
+    GLuint fbo,rb;
+    glGenFramebuffers(1,&fbo);
+    glGenRenderbuffers(1,&rb);
+    glBindRenderbuffer(GL_RENDERBUFFER,rb);
+    glRenderbufferStorage(GL_RENDERBUFFER,GL_RGBA8,32,18);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER,draw);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER,fbo);
+    glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_RENDERBUFFER,rb);
+    glBlitFramebuffer(0,0,vp[2],vp[3],0,0,32,18,GL_COLOR_BUFFER_BIT,GL_NEAREST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER,fbo);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER,0);
+    GLint row_length,skip_rows,skip_pixels;
+    glGetIntegerv(GL_PACK_ROW_LENGTH,&row_length);
+    glGetIntegerv(GL_PACK_SKIP_ROWS,&skip_rows);
+    glGetIntegerv(GL_PACK_SKIP_PIXELS,&skip_pixels);
+    glPixelStorei(GL_PACK_ROW_LENGTH,0);
+    glPixelStorei(GL_PACK_SKIP_ROWS,0);
+    glPixelStorei(GL_PACK_SKIP_PIXELS,0);
+    unsigned char pixels[32*18*4]={0};
+    glReadPixels(0,0,32,18,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+    glPixelStorei(GL_PACK_ROW_LENGTH,row_length);
+    glPixelStorei(GL_PACK_SKIP_ROWS,skip_rows);
+    glPixelStorei(GL_PACK_SKIP_PIXELS,skip_pixels);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER,pack);
+    glBindRenderbuffer(GL_RENDERBUFFER,bound);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER,read);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER,draw);
+    glDeleteFramebuffers(1,&fbo);
+    glDeleteRenderbuffers(1,&rb);
+    unsigned int signature=17,bright=0;
+    for(size_t i=0;i<sizeof pixels;i+=4){
+        unsigned int y=(pixels[i]+2*pixels[i+1]+pixels[i+2])/4;
+        bright+=y>20;
+        signature=signature*33+(y/16);
+    }
+    return bright<3?0:1+(int)(signature&0x3fffffff);
+}

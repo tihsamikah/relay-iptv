@@ -38,7 +38,7 @@ class Station:
             with self.state:self.state.execute('delete from reminders where start<=?',(now+self.prefs["lead"]*60,))
         return True
 
-    def show_programme(self,station,show):
+    def show_programme(self,station,show,row=None):
         title,start,end,description,category,art=show
         d,p=self.dialog('Programme details',510)
         add(p,multiline(title),label(clock(start)+' – '+time.strftime('%H:%M',time.localtime(end)),'live'),
@@ -52,6 +52,7 @@ class Station:
         def paint():
             favourite.set_label('★  Favourite programme' if title.casefold() in self.starred else '☆  Add to favourites')
         favourite=button('',star);paint();p.append(favourite)
+        if end>time.time():p.append(button("Schedule recording",lambda:self.schedule_show(station,show,row)))
         if start>time.time():
             key=(station,start,title)
             def redraw():
@@ -152,7 +153,7 @@ class Station:
                 entries=insights.guide_rows(c,sid,now,now+86400,offset.get_value_as_int()*60) if sid else []
                 hint.set_text('Now and next   ·   Select a listing for details' if entries else 'No listings. Search for a station above or refresh XMLTV.')
                 for show in entries:
-                    b=button('',lambda x=show:self.show_programme(sid,x),'flat')
+                    b=button('',lambda x=show:self.show_programme(sid,x,row),'flat')
                     b.set_child(label(clock(show[1])+'   '+show[0],'',True));results.append(b)
         def save():
             sid=selected.get_text().strip() or orig

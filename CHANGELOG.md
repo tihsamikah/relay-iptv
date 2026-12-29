@@ -1,5 +1,14 @@
 # Relay IPTV changelog
 
+## 0.8.0
+
+- Added live recording, guide schedules, repeat and padding conflict checks, local playback and a recording library.
+- Added RAM clip export, custom seek steps, hover timestamps and capacity estimates.
+- Added named favourite lists with independent order, icons, colours and guides.
+- Added opt-in picture and audio monitoring with a local recovery history.
+- Added KDE tray controls, optional login launch and recording safeguards.
+- Added a full-screen channel browser, number entry, volume overlay and sleep timer.
+
 ## 0.7.0
 
 - Added RAM-only timeshift with seek controls, configurable windows and a packet memory budget.

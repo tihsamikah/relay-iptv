@@ -4,9 +4,9 @@ from widgets import add,box,button,label,scroll,style
 
 KEYS={
  'General':{'Shortcuts':'F1','Settings':'<Control>comma','Find channels':'<Control>f','Select page':'<Control>a','Mute':'m'},
- 'Playback':{'Pause / resume':'space','Restart stream':'r','Stream information':'i','Full screen':'f',
+ 'Playback':{'Record':'<Control>r','Browse full screen':'b','Sleep timer':'<Control>t','Pause / resume':'space','Restart stream':'r','Stream information':'i','Full screen':'f',
              'Picture in picture':'p','Previous channel':'l','TV guide':'g'},
- 'Timeshift':{'Rewind 30 seconds':'j','Forward 30 seconds':'k','Go live':'End'},
+ 'Timeshift':{'Rewind':'j','Forward':'k','Go live':'End'},
  'Video focus or full screen':{'Next channel':'Up','Channel back':'Down','Volume up':'Right','Volume down':'Left'}}
 BINDINGS={key:Gtk.accelerator_name(*Gtk.accelerator_parse(v)[1:]) for actions in KEYS.values() for key,v in actions.items()}
 
@@ -68,7 +68,7 @@ class Controls:
         def save():
             self.bindings=draft;self.write('bindings',draft);self.key_hints();d.close()
         find.connect('search-changed',refresh)
-        add(p,find,note,scroll(items),label('Esc exits a view or cancels editing. Enter confirms an edit or search.','muted'),
+        add(p,find,note,scroll(items),label('Full screen   ·   0–9 enters an assigned channel number.','muted'),label('Esc exits a view or cancels editing. Enter confirms an edit or search.','muted'),
             add(box(False,8),button('Restore defaults',reset),label('','',True),button('Cancel',d.close),button('Save',save,'primary')))
         refresh();d.present()
 
@@ -80,6 +80,9 @@ class Controls:
         self.stats_title.set_text('STREAM INFORMATION    /    '+display(self.bindings['Stream information']))
 
     def key(self,ctl,key,code,state):
+        if self.drawer.get_visible():
+            if key==Gdk.KEY_Escape:self.drawer_close();return True
+            return False
         if key==Gdk.KEY_Escape and (self.mini or self.full):
             (self.picture if self.mini else self.fullscreen)();return True
         value=combo(key,state)
@@ -91,12 +94,17 @@ class Controls:
             self.mark_mode=True;self.marked.update({r[0]:r[1] for r in self.rows});self.sync_marks();return True
         actions={'Mute':self.toggle_mute,'Settings':self.options}
         if not (self.full or self.mini):actions['Find channels']=self.search.grab_focus
+        if self.full and not name and not state & Gtk.accelerator_get_default_mod_mask():
+            char=chr(Gdk.keyval_to_unicode(key))
+            if char in '0123456789':self.number_input(char);return True
         if self.playing:
+            actions.update({'Record':self.record_dialog,'Sleep timer':self.timer_dialog})
+            if self.full:actions['Browse full screen']=self.drawer_open
             actions.update({'Full screen':self.fullscreen,'Pause / resume':self.pause,
                 'Picture in picture':self.picture,'Restart stream':self.restart,'Stream information':self.toggle_stats,
                 'TV guide':self.open_guide,'Previous channel':self.last_channel,
-                'Go live':lambda:self.seek(None),'Rewind 30 seconds':lambda:self.seek(-30),
-                'Forward 30 seconds':lambda:self.seek(30)})
+                'Go live':lambda:self.seek(None),'Rewind':lambda:self.seek(-self.prefs['back']),
+                'Forward':lambda:self.seek(self.prefs['forward'])})
             if self.full or self.player.area.has_focus():
                 actions.update({'Next channel':lambda:self.step(1),'Channel back':lambda:self.step(-1),
                     'Volume up':lambda:self.adjust_volume(5),'Volume down':lambda:self.adjust_volume(-5)})
@@ -114,11 +122,25 @@ class Controls:
         scale=Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL,0,1,1)
         scale.set_hexpand(True);scale.set_draw_value(False)
         start=label('','num');lag=label('','live')
-        row=add(box(False,8),button('−30 s',lambda:self.seek(-30),'compact'),start,scale,lag,
-                button('+30 s',lambda:self.seek(30),'compact'),button('Go Live',lambda:self.seek(None),'compact'))
+        row=add(box(False,8),button('−30 s',lambda:self.seek(-self.prefs['back']),'compact'),start,scale,lag,
+                button('+30 s',lambda:self.seek(self.prefs['forward']),'compact'),button('Go Live',lambda:self.seek(None),'compact'))
         row.set_margin_start(10);row.set_margin_end(10);row.set_margin_top(5)
         def drag(_,kind,value):
             self.player.seek_to(value);self.reveal();return True
+        def hover(_,x,y):
+            span=self.player.seek_range()
+            if not span:return
+            a,pos,b=span
+            delay=(1-min(1,max(0,x/max(1,scale.get_width()))))*(b-a)
+            import time
+            scale.set_tooltip_text(time.strftime('%H:%M:%S',time.localtime(time.time()-delay-self.player.target))+'   −'+duration(delay))
+        motion=Gtk.EventControllerMotion();motion.connect('motion',hover);scale.add_controller(motion)
+        wheel=Gtk.EventControllerScroll.new(Gtk.EventControllerScrollFlags.VERTICAL|Gtk.EventControllerScrollFlags.DISCRETE)
+        def roll(_,dx,dy):
+            self.seek(self.prefs['forward'] if dy<0 else -self.prefs['back']);return True
+        wheel.connect('scroll',roll);scale.add_controller(wheel)
+        row.memory=label('','num');row.append(row.memory)
+        row.backward=row.get_first_child();row.forward=lag.get_next_sibling()
         scale.connect('change-value',drag)
         row.set_visible(False);self.seek_bars.append((row,start,scale,lag))
         return row
@@ -129,7 +151,24 @@ class Controls:
             row.set_visible(bool(span))
             if not span:continue
             a,pos,b=span
+            row.backward.set_label(f"−{self.prefs['back']} s")
+            row.forward.set_label(f"+{self.prefs['forward']} s")
+            row.memory.set_text(self.buffer_info())
             start.set_text('−'+duration(b-a))
             scale.set_range(a,max(a+1,b));scale.set_value(min(b,max(a,pos)))
             lag.set_text('LIVE' if b-pos<2 and not self.player.paused else '−'+duration(b-pos))
             row.set_tooltip_text(f'RAM only · {self.player.budget} MiB packet budget · {duration(b-a)} available')
+
+    def buffer_info(self):
+        import json
+        p=self.player
+        try:
+            stats=json.loads(p.text('demuxer-cache-state'))
+            used=stats['total-bytes']/1048576
+            rate=p.pipe.bitrate
+            free=max(0,p.budget-used)
+            available=max(0,p.minutes*60-(stats.get('cache-duration',0)-p.target))
+            capacity=duration(min(available,free*8388608/rate)) if rate>0 else '—'
+            warning='  ·  Rolling' if free<p.budget*.1 else '  ·  ~'+capacity+' free'
+            return f'{used:.0f}/{p.budget} MiB'+warning
+        except (KeyError,TypeError,ValueError,AttributeError):return ''

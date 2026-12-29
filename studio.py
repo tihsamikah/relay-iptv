@@ -91,6 +91,7 @@ class Studio:
         if self.playing:self.play(self.playing,force=True)
 
     def user_stop(self):
+        if self.capture:return self.guard_recording(self.stop)
         if not self.prefs['confirm_stop']:return self.stop()
         d,p=self.dialog('Stop playback?',340)
         def confirm():

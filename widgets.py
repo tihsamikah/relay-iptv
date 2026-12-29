@@ -116,7 +116,7 @@ class Logos:
         img=Gtk.Image.new_from_pixbuf(pix);img.set_pixel_size(widget.img_size)
         widget.remove(widget.get_first_child());widget.append(img)
 
-def timeline(start,shows=None,span=7200,details=None,stars=()):
+def timeline(start,shows=None,span=7200,details=None,stars=(),schedule=None):
     header=shows is None
     area=Gtk.DrawingArea(hexpand=True,content_height=28 if header else 48)
     def fmt(t):return time.strftime('%H:%M',time.localtime(t))
@@ -125,8 +125,10 @@ def timeline(start,shows=None,span=7200,details=None,stars=()):
             if ctrl.get_current_event_state()&(Gdk.ModifierType.CONTROL_MASK|Gdk.ModifierType.SHIFT_MASK):return
             ctrl.set_state(Gtk.EventSequenceState.CLAIMED)
             t=start+x*span/max(1,area.get_width())
-            details(next((r for r in shows if r[1]<=t<r[2]),None))
-        gesture=Gtk.GestureClick(button=1)
+            entry=next((r for r in shows if r[1]<=t<r[2]),None)
+            if ctrl.get_current_button()==3 and schedule and entry:schedule(entry)
+            else:details(entry)
+        gesture=Gtk.GestureClick(button=0)
         gesture.connect('pressed',pressed);area.add_controller(gesture)
         area.set_cursor_from_name('pointer')
     if not header and shows:area.set_tooltip_text('\n'.join(f'{fmt(a)} – {fmt(b)}   {title}' for title,a,b,*meta in shows))

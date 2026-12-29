@@ -12,12 +12,12 @@ import xtream
 
 TABLES = dict(fav=1, hidden=1, collections=1, members=2, aliases=2, labels=2,
               ordering=3, rules=2, excluded=1)
-EXTRA = dict(positions=2,numbers=2,alternatives=3,matches=3,filters=2)
+EXTRA = dict(favsets=3,favitems=3,positions=2,numbers=2,alternatives=3,matches=3,filters=2)
 RANGES = {'threshold':(1,4),'font':(11,20),'interval':(30,120),'logo_size':(18,64),'row_height':(36,100),'buffer':(1,60), 'stall':(5,90), 'hours':(0,168), 'volume':(0,100),
           'sidebar_width':(100,20000)}
 from tuning import LIMITS
 RANGES.update(LIMITS)
-FLAGS = {'pin','disk_logos','show_restart','show_info','show_mini','show_volume','show_seek','expiry_alerts','adaptive','confirm_stop','measure','confirm_hide','failover','logos','muted','recover','hardware','remember','autoplay'}
+FLAGS = {'black','freeze','audio_loss','tray','hide_close','only_favourites','large_hud','pin','disk_logos','show_restart','show_info','show_mini','show_volume','show_seek','expiry_alerts','adaptive','confirm_stop','measure','confirm_hide','failover','logos','muted','recover','hardware','remember','autoplay'}
 
 
 @contextlib.contextmanager
@@ -43,7 +43,11 @@ def check(data):
     for table,rows in extra.items():
         for row in rows:
             if len(row)!=EXTRA[table] or not isinstance(row[0],str):raise ValueError()
-            if table in ('numbers','positions'):
+            if table=='favsets':
+                if type(row[1])!=int or type(row[2])!=int or not 0<=row[1]<8 or not 0<=row[2]<6:raise ValueError()
+            elif table=='favitems':
+                if not isinstance(row[1],str) or type(row[2])!=int or not 0<=row[2]<2**31:raise ValueError()
+            elif table in ('numbers','positions'):
                 if type(row[1]) is not int or not 0<=row[1]<2**31:raise ValueError()
             elif table=='filters':
                 params=json.loads(row[1])
