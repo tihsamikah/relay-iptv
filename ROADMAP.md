@@ -18,7 +18,21 @@ Alpha 1 checks used muted local video on KDE Wayland. The desktop reported an ac
 | Beta 1 | Arch packaging, updates, documentation and troubleshooting |
 | Beta 2 | Library performance, theme and shortcut fixes, refresh, playback and recording reliability |
 | RC1 | Integration tests, upgrade rehearsal and extended playback testing |
+| RC2 | Fix subtitle preferences resetting and verify persistence across upgrades |
 | v1.0 stable | Release after reviewing the acceptance results and resolving blockers |
+
+## RC2 subtitle preferences
+
+In Beta 2 and RC1, choosing **Subtitles → Off** and clicking **Apply** affects only the current stream. Relay resets subtitle selection to Automatic whenever it opens a stream, including after a reconnect.
+
+- [ ] Save the default subtitle setting under **Settings → Playback**. Keep Off in effect until the viewer changes it.
+- [ ] Verify Off survives channel changes, automatic reconnects, restarts and upgrades. Check that switching back to Automatic also persists.
+
+Related proposals for RC2
+
+- [ ] Allow per-channel overrides with an option to return to the global default.
+- [ ] Remember preferred audio and subtitle languages across streams with different track IDs. Respect Subtitles Off even when the preferred language is available.
+- [ ] Add a configurable keyboard shortcut to toggle subtitles during playback.
 
 ## RC1 verification
 
