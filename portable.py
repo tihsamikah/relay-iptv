@@ -14,7 +14,7 @@ import playlist
 
 TABLES = dict(fav=1, hidden=1, collections=1, members=2, aliases=2, labels=2,
               ordering=3, rules=2, excluded=1)
-EXTRA = dict(placements=2,edit_rules=2,version_exclusions=2,folded_channels=2,favsets=3,favitems=3,positions=2,numbers=2,alternatives=3,matches=3,filters=2)
+EXTRA = dict(guide_links=5,placements=2,edit_rules=2,version_exclusions=2,folded_channels=2,favsets=3,favitems=3,positions=2,numbers=2,alternatives=3,matches=3,filters=2)
 RANGES = {'threshold':(1,4),'font':(11,20),'interval':(30,120),'logo_size':(18,64),'row_height':(36,100),'buffer':(1,60), 'stall':(5,90), 'hours':(0,168), 'volume':(0,100),
           'sidebar_width':(100,20000)}
 from tuning import LIMITS
@@ -45,6 +45,9 @@ def check(data):
     for table,rows in extra.items():
         for row in rows:
             if len(row)!=EXTRA[table] or not isinstance(row[0],str):raise ValueError()
+            if table=='guide_links':
+                if not all(isinstance(row[i],str) for i in (1,3)) or not all(row[i] in (0,1) for i in (2,4)):raise ValueError()
+                continue
             if table=='edit_rules':
                 if not isinstance(row[1],str):raise ValueError()
                 playlist.validate(json.loads(row[1]))

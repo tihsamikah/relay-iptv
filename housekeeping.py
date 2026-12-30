@@ -8,7 +8,7 @@ from gi.repository import Gtk,GLib
 from widgets import add,box,button,label,scroll,background,later
 from station import multiline
 from library import ROOT,db,by_key
-import insights
+import epg
 import portable
 
 GIB=1024**3
@@ -102,13 +102,12 @@ class Housekeeping:
             for rule in rules:
                 row=by_key(rule['key'])
                 if not row:continue
-                station,offset=insights.remap(self.state,row[0],row[3])
-                sql='select start,stop,title,description,art from epg where id=? and start>? and title=? collate nocase order by start'
-                for start,end,title,desc,art in guide.execute(sql,(station,now-offset,rule['title'])):
-                    token=episode(row[0],title,desc,start+offset)
+                for title,start,end,desc,category,art in epg.resolve(guide,self.state,row[0],row[3],now,32503680000):
+                    if start<=now or title.casefold()!=rule['title'].casefold():continue
+                    token=episode(row[0],title,desc,start)
                     if token in seen:continue
                     job=dict(key=row[0],channel=row[1],title=title,description=desc,art=art,
-                             start=start+offset-rule['lead'],end=end+offset+rule['tail'],repeat=0,episode=token)
+                             start=start-rule['lead'],end=end+rule['tail'],repeat=0,episode=token)
                     if any(conflict(job,x) for x in self.jobs):
                         missed+=1;continue
                     self.jobs.append(job);seen.add(token);count+=1

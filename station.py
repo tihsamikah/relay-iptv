@@ -124,52 +124,6 @@ class Station:
         add(p,add(box(False,8),field,mode),add(box(False,8),status,button('Reminders',self.reminder_page)),scroll(results))
         search();d.present()
 
-    def listings(self,row):
-        key,name,_,orig,*_=row
-        d,p=self.dialog('Channel guide',560,565)
-        station,shift=insights.remap(self.state,key,orig)
-        selected=Gtk.Entry(text=station,placeholder_text='XMLTV station ID',hexpand=True)
-        offset=Gtk.SpinButton.new_with_range(-1440,1440,1);offset.set_value(shift//60)
-        find=Gtk.SearchEntry(placeholder_text='Find a station by name or ID')
-        results=box(True,3);hint=label('','muted',True)
-        def refresh(*_):
-            clear(results)
-            if not (ROOT/'guide.db').exists():hint.set_text('Add an XMLTV source to enable listings.');return
-            with contextlib.closing(db('guide')) as c:
-                term=find.get_text().strip().casefold()
-                if term:
-                    c.create_function('folded',1,str.casefold)
-                    has=c.execute("select 1 from sqlite_master where name='stations'").fetchone()
-                    sql='select id,name from stations' if has else 'select distinct id,id as name from epg'
-                    rows=c.execute(sql+" where instr(folded(id),?) or instr(folded(name),?) limit 80",(term,term))
-                    hint.set_text('Choose a matching station, then save.')
-                    def pick(st):
-                        selected.set_text(st);find.set_text('');refresh()
-                    for sid,display in rows:
-                        b=button('',lambda st=sid:pick(st),'flat')
-                        b.set_child(label(display+'   ·   '+sid,'',True));results.append(b)
-                    return
-                sid=selected.get_text().strip() or orig
-                now=int(time.time())
-                entries=insights.guide_rows(c,sid,now,now+86400,offset.get_value_as_int()*60) if sid else []
-                hint.set_text('Now and next   ·   Select a listing for details' if entries else 'No listings. Search for a station above or refresh XMLTV.')
-                for show in entries:
-                    b=button('',lambda x=show:self.show_programme(sid,x,row),'flat')
-                    b.set_child(label(clock(show[1])+'   '+show[0],'',True));results.append(b)
-        def save():
-            sid=selected.get_text().strip() or orig
-            minutes=offset.get_value_as_int()
-            with self.state:
-                self.state.execute('delete from matches where k=?',(key,))
-                if sid and (sid!=orig or minutes):self.state.execute('insert into matches values(?,?,?)',(key,sid,minutes))
-            self.next_guide=0;self.update(self.page,True);d.close()
-        def reset():
-            selected.set_text(orig);offset.set_value(0);find.set_text('');refresh()
-        add(p,label(name,'live',True),find,add(box(False,8),selected,label('Shift (min)','muted'),offset),
-            hint,scroll(results),add(box(False,8),button('Provider default',reset),label('','',True),button('Cancel',d.close),button('Save match',save,'primary')))
-        find.connect('search-changed',refresh);offset.connect('value-changed',refresh);selected.connect('activate',refresh)
-        refresh();d.present()
-
     def record_playback(self,event,rate=0):
         if not self.playing or getattr(self,"resolving",False):return False
         key=self.playing[0]

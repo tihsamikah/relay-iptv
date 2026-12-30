@@ -77,3 +77,4 @@ button.rec:hover {background:#6b263a;}
 .editor-line {border-bottom:1px solid alpha(#8187a8,.18);padding:7px 6px;min-height:28px;}
 .editor-line:hover {background:alpha(#9986ff,.08);}
 .editor-error {color:#ffab8f;font-weight:bold;}
+.epg-line {border-bottom:1px solid alpha(#8187a8,.20);}

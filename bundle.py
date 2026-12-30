@@ -53,7 +53,7 @@ def collect(c,options):
     for job in prefs.get('record_schedule',[]):
         job['art']=''
         if '://' in job['description']:job['description']=''
-    feeds=[{k:f[k] for k in FIELDS} for f in catalog.read(c)]
+    feeds=[{k:f[k] for k in [*FIELDS,"retention","filters","external"] if k in f} for f in catalog.read(c)]
     logos={}
     if options.get('include_logos'):
         import cairo
@@ -90,7 +90,11 @@ def validate(extra):
                     require(number(job['repeat'],0,2) and number(job['start'],0,32503680000))
                     require(number(job['end'],job['start']+1,32503680000) and string(job.get('episode','')))
     for f in extra['feeds']:
-        require(set(f)==set(FIELDS) and f['kind'] in ('channels','guide'))
+        require(set(FIELDS)<=set(f)<=set(FIELDS)|{'retention','filters','external'} and f['kind'] in ('channels','guide'))
+        require(number(f.get('retention',-1),-1,365) and type(f.get('external',False)) is bool)
+        filters=f.get('filters',{})
+        require(isinstance(filters,dict) and set(filters)<={'ids','language','country','relevant'})
+        require(type(filters.get('relevant',False)) is bool and all(string(filters.get(k,'')) for k in ('ids','language','country')))
         require(string(f['name']) and string(f['ref']) and type(f['enabled'])==type(f['alerts'])==bool)
         for k,hi in dict(hours=720,priority=999,colour=5,icon=7,profile=3,shift=1440).items():
             require(number(f[k],-1440 if k=='shift' else 0,hi))

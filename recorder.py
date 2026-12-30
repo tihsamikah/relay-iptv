@@ -9,7 +9,7 @@ from library import db,ROOT,by_key
 from playback import bridge,Player
 from station import clock,clear,multiline
 from controls import duration
-import insights
+import epg, insights
 from housekeeping import episode
 
 REPEATS=('Once','Daily','Weekly')
@@ -86,7 +86,7 @@ class Recorder:
         now=int(time.time())
         if station and (ROOT/'guide.db').exists():
             with closing(db('guide')) as c:
-                entries=insights.guide_rows(c,station,now,now+1,shift)
+                entries=epg.resolve(c,self.state,row[0],row[3],now,now+1)
                 if entries:return entries[0]
         return ('Live TV',now,0,'','','')
 

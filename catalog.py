@@ -10,6 +10,7 @@ from pathlib import Path
 import library as lib
 import provider
 import insights
+from epg import merge as merge_guides
 
 ICONS=['◆','●','★','▶','☀','♥','▦','◉']
 COLOURS=['#9983ff','#2886dc','#1aab86','#ed778b','#db9736','#ac69db']
@@ -22,7 +23,7 @@ def new_feed(kind,path,index,hours=24):
     prefix='Provider' if kind=='channels' else 'Guide'
     return dict(kind=kind,path=path,ref=ref,name=f'{prefix} {index+1}',enabled=True,
                 hours=hours,icon=index%len(ICONS),colour=index%len(COLOURS),priority=index,
-                shift=0,profile=0,alerts=False,hide=[],groups={},attempt=0,error='')
+                retention=-1,shift=0,profile=0,alerts=False,hide=[],groups={},attempt=0,error='')
 
 
 def cache(f):
@@ -116,32 +117,6 @@ def merge_channels(c,active,primary,previous):
     insights.compare(c,previous if previous.exists() else None)
 
 
-def merge_guides(c,active,days):
-    c.executescript('''create table epg(id,start,stop,title,description,category,art,feed);
-        create table stations(id text primary key,name text);create index timings on epg(id,start);''')
-    cutoff=int(time.time())-days*86400 if days else -2**60
-    for index,f in enumerate(active):
-        if not cache(f).exists():raise ValueError('Missing XMLTV')
-        c.execute('attach database ? as feed',(str(cache(f)),))
-        offset=f['shift']*60
-        if c.execute("select 1 from feed.sqlite_master where name='stations'").fetchone():
-            c.execute('insert or ignore into stations select id,name from feed.stations')
-        extended=any(x[1]=='description' for x in c.execute('pragma feed.table_info(epg)'))
-        extra="description,category,art" if extended else "'','',''"
-        # For each station keep the highest-priority guide with current/future data.
-        condition=''
-        args=[offset,offset,f['ref'],offset,cutoff]
-        if index:
-            c.execute('create temp table used(id primary key)')
-            c.execute('insert or ignore into used select id from epg where stop>?',(int(time.time()),))
-            condition='and p.id not in (select id from used)'
-        c.execute(f'''insert into main.epg select id,start+?,stop+?,title,{extra},?
-                      from feed.epg p where stop+?>? {condition}''',args)
-        if index:c.execute('drop table used')
-        c.commit();c.execute('detach database feed')
-    c.executescript('create index upcoming on epg(start);create index series_name on epg(title collate nocase,start);')
-
-
 def refresh(c,feeds,jobs,login,report,days=0):
     changed=set();messages=[]
     for kind,path in jobs:
@@ -151,13 +126,18 @@ def refresh(c,feeds,jobs,login,report,days=0):
         if new:feed=new_feed(kind,path,sum(f['kind']==kind for f in feeds),24 if path.startswith('xc:') else 0)
         feed['attempt']=time.time()
         try:
-            n=lib.build(kind,path,lambda n:report(f"{feed['name']}   ·   {n:,}"),login,destination=cache(feed))
+            n=lib.build(kind,path,lambda n:report(f"{feed['name']}   ·   {n:,}"),login,destination=cache(feed),
+                        filters=feed.get('filters',{}),shift=feed['shift'],protect=not new and kind=='guide' and cache(feed).exists())
+            if kind=='guide':
+                feed.pop('pending',None)
+                feed['downloads']=feed.get('downloads',0)+1
             if new:feeds.append(feed)
             feed['error']='';changed.add(kind)
             messages.append(f"{feed['name']}   ·   {n:,} entries")
             if kind=='channels' and login and not lib.xtream.remember(login):
                 messages.append('Login available for this session only')
         except Exception:
+            if feed.get('pending'):feeds.remove(feed)
             feed['error']='Refresh failed. Check source, connection or keyring.'
             messages.append(feed['name']+'   ·   '+feed['error'])
             if login and kind=='channels':break

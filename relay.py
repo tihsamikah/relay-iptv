@@ -13,7 +13,7 @@ from providers import Providers
 from workspace import Workspace
 from review import Review
 from housekeeping import Housekeeping
-import catalog
+import catalog,epg
 from tuning import PROFILES
 from playback import Player
 from connections import Connections
@@ -33,9 +33,10 @@ from tray import Desktop
 from cinema import Cinema
 from browse import Browse
 from editor import Editor
+from tvguide import Guide,indicators
 HERE=Path(__file__).resolve().parent
 
-class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cinema,Desktop,Favourites,Recorder,Channels,Controls,Quality,Preferences,Sources,Connections,Organiser,Viewing,Studio,Diagnostics,Station,Browse,Editor):
+class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cinema,Desktop,Favourites,Recorder,Channels,Controls,Quality,Preferences,Sources,Connections,Organiser,Viewing,Studio,Diagnostics,Guide,Station,Browse,Editor):
     def __init__(self):
         super().__init__(application_id='io.local.RelayIPTV')
         self.started=time.monotonic();self.cpu_time=self.started;self.cpu_last=time.process_time()
@@ -85,7 +86,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.side=style(box(True),'side');self.side.set_size_request(184,-1)
         inner=box(True,6,14);self.side.append(inner)
         mark=Gtk.Image.new_from_file(str(HERE/'relay.svg'));mark.set_pixel_size(36)
-        brand=add(box(False,10),mark,label('Relay','brand',True),label('1.0 α3.1','muted'))
+        brand=add(box(False,10),mark,label('Relay','brand',True),label('1.0 α4','muted'))
         brand.set_margin_bottom(3);inner.append(brand)
         for name,icon in [('All channels','▦'),('Favourites','★'),('Recent','◷')]:
             b=button('',lambda n=name:self.choose(n),'nav')
@@ -137,7 +138,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.intervals=Gtk.DropDown.new_from_strings(['30 min','60 min','120 min'])
         self.intervals.set_selected((30,60,120).index(self.prefs['interval']))
         self.intervals.connect('notify::selected',self.interval_change)
-        add(self.dates,self.intervals,button('Search guide',self.programme_search))
+        add(self.dates,self.intervals,button('Full guide',self.full_guide,'primary'))
         self.tools_row=tools
         self.pagination=add(box(False,8),self.position,self.init_undo(),self.prev,self.jump,self.next)
         add(self.main,self.header,tools,self.notice,self.dates,self.axis,self.view,self.pagination)
@@ -202,9 +203,13 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         GLib.timeout_add_seconds(60,self.tick)
         GLib.timeout_add_seconds(15,self.snapshot)
         if self.loaded:
+            kinds=[]
             with contextlib.closing(db('channels')) as c:
-                if not any(x[1]=='provider' for x in c.execute('pragma table_info(ch)')):
-                    self.rebuild(kinds=['channels']+(['guide'] if info('guide') else []))
+                if not any(x[1]=='provider' for x in c.execute('pragma table_info(ch)')):kinds.append('channels')
+            if info('guide'):
+                with contextlib.closing(db('guide')) as c:
+                    if not epg.modern(c):kinds.append('guide')
+            if kinds:self.rebuild(kinds=kinds)
         later(self.schedule)
     def status(self,text):
         self.detail.set_text(text)
@@ -404,7 +409,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
                     sid,_=insights.remap(self.state,r[0],r[3])
                     if entry:self.show_programme(sid,entry,r)
                     else:self.listings(r)
-                content=add(box(False,7),channel,timeline(start,show or [],self.prefs['interval']*240,details,self.starred,lambda show,r=row:self.schedule_show(r[3],show,r)))
+                content=add(box(False,7),channel,timeline(start,show or [],self.prefs['interval']*240,details,self.starred,lambda show,r=row:self.schedule_show(r[3],show,r),indicators(self,k,insights.remap(self.state,k,i)[0])))
             elif self.compact:
                 desc.set_text(show[0] if show else g)
                 content=channel

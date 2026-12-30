@@ -10,6 +10,7 @@ from provider import Usage
 from library import db,info,ROOT
 from tuning import PROFILES
 import catalog
+import external
 
 
 class Providers:
@@ -100,7 +101,7 @@ class Providers:
         self.feed_tab.connect('notify::selected',lambda *_:self.paint_cards())
         add(p,add(box(False,8),self.feed_tab,self.provider_progress,button('Refresh enabled',self.reload),
                   button('Add source',self.sources_dialog,'primary')),scroll(self.provider_cards),
-            add(box(False,8),button('Guide coverage',self.guide_health),button('Channel versions',self.versions),
+            add(box(False,8),button('External listings',lambda:external.external(self)),button('Guide coverage',self.guide_health),button('Channel versions',self.versions),
                 label('','',True),button('Close',d.close)))
         d.connect('close-request',lambda *_:setattr(self,'provider_cards',None))
         self.paint_cards();self.monitor();d.present()
@@ -124,7 +125,16 @@ class Providers:
                 if ref.startswith('xc:'):
                     body.append(label(usage.display(self.policy(ref)['limit'])+'   ·   '+usage.subscription(time.time()),'live',True))
                 else:body.append(label('M3U   ·   Local connection count only','muted'))
-            else:body.append(label(f"Time correction   {f['shift']:+} min",'muted'))
+            else:
+                past=f.get('retention',-1)
+                period='global' if past<0 else f'{past} d' if past else 'all'
+                available='No cache'
+                if t:
+                    with contextlib.closing(sqlite3.connect(catalog.cache(f))) as c:
+                        available='Available' if c.execute('select 1 from epg where stop>? limit 1',(time.time()-f['shift']*60,)).fetchone() else 'Expired'
+                count=f.get('downloads',1 if t else 0)
+                unit='download' if f['path'].startswith(('xc:','https://','http://')) else 'import'
+                body.append(label(f"{available}   ·   {f['shift']:+} min   ·   History {period}   ·   {count} {unit}"+('s' if count!=1 else ''),'muted',True))
             if f['error']:body.append(label(f['error'],'recording'))
             buttons=add(box(False,6),button('Manage',lambda item=f:self.edit_feed(item)),
                         button('Refresh',lambda item=f:self.load([(item['kind'],item['path'])])))
@@ -140,7 +150,7 @@ class Providers:
         body=box(True,10);p.append(scroll(body))
         fields={}
         def field(k,title,choices=None):
-            v=feed[k]
+            v=feed.get(k,-1)
             if type(v)==bool:w=Gtk.Switch(active=v)
             elif isinstance(choices,list):
                 w=Gtk.DropDown.new_from_strings(choices);w.set_selected(v)
@@ -159,7 +169,16 @@ class Providers:
             body.append(label('HIDE IN COMBINED VIEWS','cap'))
             for mode,title in zip(catalog.VIEWS,catalog.LABELS):
                 hidden[mode]=Gtk.CheckButton(label=title,active=mode in feed['hide']);body.append(hidden[mode])
-        else:field('shift','Guide time correction (min)',(-1440,1440,1))
+        else:
+            field('shift','Guide time correction (min)',(-1440,1440,1))
+            field('retention','Past days (−1 global, 0 all)',(-1,365,1))
+            if feed.get('external'):
+                body.append(multiline('Local selection for the next refresh. Blank fields allow all IDs.'))
+                for key,title in [('country','Playlist country'),('language','Playlist language'),('ids','Station IDs (comma separated)'),('relevant','Only playlist and assigned IDs')]:
+                    value=feed.get('filters',{}).get(key,'')
+                    widget=Gtk.Switch(active=bool(value)) if key=='relevant' else Gtk.Entry(text=value)
+                    fields['filter_'+key]=widget
+                    body.append(add(box(False,8),label(title,'',True),widget))
         note=label('Changes apply after rebuilding the local library.','muted',True)
         def apply():
             if self.busy:note.set_text('Wait for the current refresh.');return
@@ -172,6 +191,8 @@ class Providers:
             for k,w in fields.items():
                 item[k]=(w.get_selected() if isinstance(w,Gtk.DropDown) else w.get_active() if isinstance(w,Gtk.Switch)
                          else w.get_value_as_int() if isinstance(w,Gtk.SpinButton) else w.get_text().strip())
+            if item.get('external'):
+                item['filters']={k[7:]:item.pop(k) for k in list(item) if k.startswith('filter_')}
             item['hide']=[k for k,w in hidden.items() if w.get_active()]
             self.rebuild(feeds,[item['kind']]);d.close()
         add(p,note,add(box(False,8),button('Cancel',d.close),button('Save',apply,'primary')));d.present()

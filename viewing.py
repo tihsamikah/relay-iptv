@@ -1,7 +1,7 @@
 """Full-screen controls and live playback measurements."""
 import contextlib
 import time
-import insights
+import epg, insights
 from idle import IdleGuard
 from gi.repository import Gtk, Gdk, GLib
 from library import db, by_key, query, ROOT, SIZE
@@ -193,7 +193,7 @@ class Viewing:
             sid,shift=insights.remap(self.state,k,i)
             if sid and (ROOT/'guide.db').exists():
                 with contextlib.closing(db('guide')) as c:
-                    listings=insights.guide_rows(c,sid,now,now+86400,shift)
+                    listings=epg.resolve(c,self.state,k,i,now,now+86400)
                 if listings and listings[0][1]<=now:
                     self.show_data=listings[0][:3]+(listings[1][0] if len(listings)>1 else '',)
             self.next_guide=min(now+30,self.show_data[2]) if self.show_data else now+30

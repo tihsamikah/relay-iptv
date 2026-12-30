@@ -71,7 +71,7 @@ def recommended(rows,criterion):
 def snapshot(c,keys):
     marks=','.join('?' for _ in keys)
     return {t:set(c.execute(f'select * from {t} where k in ({marks})',tuple(keys)))
-            for t in ('folded_channels','version_exclusions','alternatives','matches')}
+            for t in ('folded_channels','version_exclusions','alternatives','matches','guide_links')}
 
 
 @dataclass
@@ -116,4 +116,6 @@ def apply(c,groups,*,exclude=(),restore=(),fallbacks=None,share=None):
             station,minutes=share
             if not station:raise ValueError('No guide assignment to share.')
             c.executemany('insert or replace into matches values(?,?,?)',[(k,station,minutes) for k in groups[0][1:]])
+            link=c.execute('select ref,prefer,identity from guide_links where k=?',(groups[0][0],)).fetchone() or ('',1,'')
+            c.executemany('insert or replace into guide_links values(?,?,?,?,1)',[(k,*link) for k in groups[0][1:]])
     return Edit(keys,before,snapshot(c,keys))

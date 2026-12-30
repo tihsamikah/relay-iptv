@@ -35,7 +35,8 @@ def settings():
         create table if not exists excluded(k text primary key);
         create index if not exists by_channel on members(k);
     """)
-    import playlist
+    import playlist,epg
+    c.executescript(epg.SCHEMA)
     c.executescript(playlist.SCHEMA)
     c.executescript(insights.SCHEMA)
     return c
@@ -79,12 +80,14 @@ def stamp(s):
     t=s[:14]
     zone=s[14:].strip() or '+0000'
     return int(datetime.datetime.strptime(t+zone,'%Y%m%d%H%M%S%z').timestamp())
-def programmes(f,stations):
+def programmes(f,stations,languages=None):
     it=ET.iterparse(f,events=('start','end'))
     root=next(it)[1]
     for ev,node in it:
         if ev=='end' and node.tag=='channel' and node.get('id'):
             stations[node.get('id')]=node.findtext('display-name') or node.get('id')
+            if languages is not None:
+                languages[node.get('id')]=' '.join(n.get('lang','') for n in node.findall('display-name')).strip()
             node.clear();root.clear()
         if ev=='end' and node.tag=='programme':
             try:
@@ -97,7 +100,7 @@ def programmes(f,stations):
             root.clear()
 
 @contextlib.contextmanager
-def records(kind,path,login,stations):
+def records(kind,path,login,stations,languages=None):
     if path.startswith('xc:'):
         login=login or xtream.lookup(path)
         if kind=='channels':
@@ -105,9 +108,9 @@ def records(kind,path,login,stations):
             return
         path=xtream.endpoint(login)
     with source(path) as f:
-        yield playlist(f,path) if kind=='channels' else programmes(f,stations)
+        yield playlist(f,path) if kind=='channels' else programmes(f,stations,languages)
 
-def build(kind,path,report=lambda n:None,login=None,destination=None):
+def build(kind,path,report=lambda n:None,login=None,destination=None,filters=None,shift=0,protect=False):
     assert kind in ('channels','guide')
     fd,tmp=tempfile.mkstemp(dir=ROOT)
     os.close(fd)
@@ -116,11 +119,14 @@ def build(kind,path,report=lambda n:None,login=None,destination=None):
             c.executescript('pragma journal_mode=off; pragma synchronous=off; pragma temp_store=file;create table info(path text,total integer,loaded real);')
             channels=kind=='channels'
             c.execute('create table ch(k,name,g,id,url,fold,logo,country,language)' if channels else 'create table epg(id,start,stop,title,description,category,art)')
-            count=0;stations={}
-            with records(kind,path,login,stations) as rows:
+            import epg
+            allowed=epg.choose_ids(filters) if filters and not channels else None
+            count=0;stations={};languages={}
+            with records(kind,path,login,stations,languages) as rows:
                 sql='insert into ch values(?,?,?,?,?,?,?,?,?)' if channels else 'insert into epg values(?,?,?,?,?,?,?)'
                 batch=[]
                 for row in rows:
+                    if not channels and (row[2]<=row[1] or not row[3].strip() or (allowed is not None and row[0] not in allowed)):continue
                     batch.append(row)
                     count+=1
                     if len(batch)==5000:
@@ -133,8 +139,12 @@ def build(kind,path,report=lambda n:None,login=None,destination=None):
                 insights.compare(c,ROOT/'channels.db' if prev and prev[0]==path else None)
             else:
                 c.executescript('create index timings on epg(id,start);create index upcoming on epg(start);create table stations(id text primary key,name text);')
-                c.executemany('insert or replace into stations values(?,?)',stations.items())
+                if protect and not c.execute('select 1 from epg where stop>? limit 1',(time.time()-shift*60,)).fetchone():
+                    raise ValueError('Expired guide')
+                c.executemany('insert or replace into stations values(?,?)',((k,v) for k,v in stations.items() if allowed is None or k in allowed))
                 c.execute('insert or ignore into stations select distinct id,id from epg')
+                c.execute('create table languages(id text primary key,lang text)')
+                c.executemany('insert into languages values(?,?)',((k,v) for k,v in languages.items() if v and (allowed is None or k in allowed)))
             c.execute('insert into info values(?,?,?)',(path,count,time.time()))
             c.commit()
         os.replace(tmp,destination or ROOT/(kind+'.db'))
@@ -263,14 +273,17 @@ def query(mode,group,term,page,token,window=None,span=7200):
                 f'select k,station,offset from matches where k in ({marks})',ids)}
             start=now if window is None else window
             end=start+(span if window is not None else 86400)
+            import epg
+            linked={r[0] for r in state.execute(f'select k from guide_links where k in ({marks})',ids)}
             cache={}
             for key,_,_,station,*_ in rows:
+                original=station
                 override,shift=mapping.get(key,('',0))
                 station=override or station
                 if not station:continue
-                pair=(station,shift)
+                pair=(station,shift,key if key in linked else None)
                 if pair not in cache:
-                    cache[pair]=insights.guide_rows(c,station,start,end,shift,now_next=window is None)
+                    cache[pair]=epg.resolve(c,state,key,original,start,end,window is None)
                 entries=cache[pair]
                 if window is not None:shows[key]=entries
                 elif entries and entries[0][1]<=now:

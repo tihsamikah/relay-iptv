@@ -37,52 +37,87 @@ def coverage(now):
 
 class Review:
     def guide_health(self):
-        d,p=self.dialog('Guide coverage',720,620)
-        count=label('Comparing listings…','channel',True)
-        bar=Gtk.ProgressBar();items=box(True,6)
-        mode=Gtk.DropDown.new_from_strings(['Missing listings','Suggested matches'])
-        field=Gtk.SearchEntry(placeholder_text='Find a channel',hexpand=True)
-        selected={};missing=[];checks=[]
-        apply=button('Apply selected',lambda:commit(),'primary')
-        def commit():
+        import epg
+        from tvguide import choice
+        d,p=self.dialog('Guide coverage',990,690)
+        data=[];selected={};checks=[];options=[]
+        summary=label('Checking local schedules…','channel',True)
+        bar=Gtk.ProgressBar()
+        mode=choice(['Needs attention','Strong matches','Review suggestions','Prior approvals','Provider','External','Shared','Missing','Expired','All channels'])
+        field=Gtk.SearchEntry(placeholder_text='Search channels',hexpand=True)
+        fav=Gtk.CheckButton(label='Favourites')
+        filters=[choice([t]) for t in ('All providers','All countries','All groups')]
+        for w in filters:w.set_enable_search(True)
+        items=box(True,6)
+        def apply():
             if not selected:return
-            with self.state:self.state.executemany('insert or replace into matches values(?,?,?)',[(k,*v) for k,v in selected.items()])
-            self.next_guide=0;self.update(self.page,True);scan()
+            with self.state:
+                for k,r in selected.items():
+                    sid,ref,shift,prefer=r[8]
+                    epg.assign(self.state,k,sid,shift//60,ref,prefer,epg.identity(r[1],r[9]))
+            self.next_guide=self.series_due=0;self.update(self.page,True);scan()
+        save=button('Approve selected',apply,'primary')
+        def count():
+            save.set_label(f'Approve selected ({len(selected)})');save.set_sensitive(bool(selected))
         def draw(*_,page=0):
+            if len(options)!=3:return
+            if _:selected.clear();count()
             clear(items);checks.clear()
             term=field.get_text().casefold()
-            rows=[r for r in missing if term in r[1].casefold() and (not mode.get_selected() or r[2])]
+            limits=[(i+2,values[w.get_selected()]) for i,(values,w) in enumerate(zip(options,filters)) if 0<w.get_selected()<len(values)]
+            scope=[r for r in data if (not fav.get_active() or r[5]) and term in r[1].casefold() and all(r[i]==v for i,v in limits)]
+            from collections import Counter
+            totals=Counter(r[6] for r in scope)
+            n=len(scope);good=n-totals['Missing']-totals['Expired']
+            bar.set_fraction(good/n if n else 0)
+            summary.set_text(f'{good:,} / {n:,} covered   ·   '+ '   ·   '.join(f'{totals[t]:,} {t.lower()}' for t in ('Provider','External','Shared','Missing','Expired'))+f'   ·   {sum(bool(r[8]) for r in scope):,} suggested')
+            index=mode.get_selected()
+            def include(r):
+                if index==0:return r[6] in ('Missing','Expired')
+                if index<=3:return r[7]==['','Strong','Review','Prior approval'][index]
+                return index==9 or r[6]==mode.get_selected_item().get_string()
+            rows=[r for r in scope if include(r)]
             if page:items.append(button('Previous',lambda:draw(page=page-1)))
-            for k,title,sid,offset in rows[page*50:page*50+50]:
-                line=add(box(False,8),label(title,'channel',True))
-                if sid:
-                    def mark(w,key=k,station=sid,mins=offset):
-                        if w.get_active():selected[key]=(station,mins)
-                        else:selected.pop(key,None)
-                        apply.set_label(f'Apply selected ({len(selected)})')
-                    check=Gtk.CheckButton(active=k in selected)
-                    check.connect('toggled',mark);checks.append(check)
-                    add(line,label(sid,'live',True),check)
-                def manual(key=k):
+            for r in rows[page*50:page*50+50]:
+                k,name,provider,country,g,star,status,confidence,suggestion,orig=r
+                line=add(box(False,8),add(box(True,2),label(name,'channel',True),label(g+'   ·   '+status,'muted',True)))
+                if suggestion:
+                    line.append(label(confidence+'   ·   '+suggestion[0],'live',True))
+                    if confidence=='Strong':
+                        def mark(w,r=r):
+                            if w.get_active():selected[r[0]]=r
+                            else:selected.pop(r[0],None)
+                            count()
+                        check=Gtk.CheckButton(active=k in selected);check.connect('toggled',mark)
+                        checks.append(check);line.append(check)
+                def review(key=k,s=suggestion):
                     row=by_key(key)
-                    if row:self.listings(row)
-                line.append(button('Match…',manual));items.append(line)
+                    if row:self.listings(row,scan,s)
+                line.append(button('Review' if suggestion else 'Assign EPG',review));items.append(line)
             if (page+1)*50<len(rows):items.append(button('More',lambda:draw(page=page+1)))
             if not rows:items.append(label('No channels in this view.','muted'))
-        def ready(total,rows):
-            missing[:]=rows;selected.clear()
-            ratio=(total-len(rows))/total if total else 0
-            count.set_text(f'{total-len(rows):,} of {total:,} covered   ·   {ratio:.1%}   ·   {len(rows):,} missing')
-            bar.set_fraction(ratio);apply.set_label('Apply selected');draw()
+        def ready(rows):
+            data[:]=rows;selected.clear();count()
+            if not options:
+                for i,w in enumerate(filters):
+                    values=sorted({r[i+2] for r in rows if r[i+2]},key=str.casefold)
+                    titles=[self.playlists.get(v,{}).get('name','Primary') if not i else v for v in values]
+                    w.set_model(Gtk.StringList.new([w.get_selected_item().get_string(),*titles]))
+                    options.append(['',*values])
+            draw();recheck.set_sensitive(True)
         def scan():
-            def run():
-                try:later(ready,*coverage(time.time()))
-                except Exception:later(count.set_text,'Refresh your playlist and guide to calculate coverage.')
-            background(run)
-        add(p,count,bar,multiline('Checks current or future listings for enabled channels. Suggestions require a unique name match.'),
-            add(box(False,6),field,mode),scroll(items),add(box(False,8),button('Recheck',scan),
-            button('Select page',lambda:[w.set_active(True) for w in checks]),apply))
-        field.connect('search-changed',draw);mode.connect('notify::selected',draw)
+            def work():
+                try:later(ready,epg.coverage(time.time()))
+                except Exception:
+                    later(summary.set_text,'Refresh the playlist and guide to check coverage.')
+                    later(recheck.set_sensitive,True)
+            recheck.set_sensitive(False);save.set_sensitive(False);background(work)
+        recheck=button('Recheck',scan)
+        add(p,summary,bar,add(box(False,8),field,mode,fav),add(box(False,8),*filters),scroll(items),
+            add(box(False,8),recheck,label('Review regional and +1 variants individually.','muted',True),
+                button('Select strong on page',lambda:[w.set_active(True) for w in checks]),save))
+        for w in [*filters,mode]:w.connect('notify::selected',draw)
+        field.connect('search-changed',draw);fav.connect('toggled',draw)
         scan();d.present()
 
     def expand_versions(self,anchor,row):

@@ -1,5 +1,12 @@
 # Relay IPTV changelog
 
+## 1.0.0-alpha.4
+
+- Added a full-window TV guide with saved sizing, a date picker, timeline zoom, reminders, recording markers and a current favourites view.
+- Added optional community XMLTV browsing, filtered imports and separate local generation. Per-source history and availability accompany priority, refresh and time corrections.
+- Fill schedule gaps by time range. Search, preview and assign a specific source or prefer it over provider listings. Preserve source assignments in version sharing and backups.
+- Added filtered coverage, bulk approval of strong suggestions and individual review of ambiguous or previously approved matches.
+
 ## 1.0.0-alpha.3.1
 
 - Preview invalid names with their original and proposed text, an explanation and an errors-only filter.

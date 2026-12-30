@@ -1,8 +1,18 @@
-# Relay IPTV v1.0.0 Alpha 3.1
+# Relay IPTV v1.0.0 Alpha 4
 
 Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG-TS channels in the main window. It uses libmpv for rendering, FFmpeg for timestamp correction and curl for the stream connection. It uses the first video track and passes through compatible audio and subtitle tracks. HLS playlists, DRM, catch-up and on-demand libraries are outside this version’s playback support.
 
-## Testing Alpha 3.1
+## Testing Alpha 4 · EPG 2.0
+
+- Open **TV guide → Full guide**. Choose a list or **What’s on now · Favourites**. Set the channel width, row height and visible time span. Click the date to jump to a local time. The mint line marks now. Categories include green for sports, pink for films, blue for news and amber for children’s programmes. A clock marks reminders and REC marks scheduled recordings.
+- Click a programme for details or right-click to schedule it. Click an empty slot or right-click a channel in the library and choose **Assign EPG**. Search all guides by station name or ID and review the next 24 hours before saving. Positive corrections move listings later. Check regional and +1 times before sharing with confirmed versions. Reset applies to the selected channel.
+- Lower priority numbers win. For identical IDs Relay fills gaps from lower-priority sources, clipping overlaps at the higher-priority boundaries. For different IDs approve an assignment first. Choose **Fill gaps only** to protect provider listings or **Prefer assignment** to override them. Station assignments and corrections persist across refreshes. Global programme search uses the combined source times.
+- **Providers → Guide coverage** checks current or future listings for enabled channels. Filter by provider, country, group and favourites. Strong suggestions can be selected in batches. Review ambiguous matches and prior approvals individually. These are suggestions, never automatic approvals. Coverage counts a channel once, including shared schedules and mixed-source channels.
+- **Providers → External listings** accepts local XMLTV, HTTPS and gzip. **Browse community guides** reads the [iptv-org directory](https://github.com/iptv-org/epg/blob/master/GUIDES.md) on demand and lists HTTPS files. Verify source conditions before importing. Files download in full. Choose a regional file first, then optionally restrict stored programmes by station IDs or playlist country and language metadata. Leave filters empty to discover IDs that differ from your playlist.
+- Optional local generation needs a trusted, prepared [iptv-org/epg checkout](https://github.com/iptv-org/epg) and npm. Enter its folder and a selection, then preview the count. Country uses XMLTV ID suffixes such as gb, language uses site codes such as en. Generation runs the local npm grab script with one connection and selected stations only. Import the generated file separately. Refresh rereads that file. Rerun generation for new listings.
+- **Providers → XMLTV guides → Manage** controls source priority, correction, refresh and history. A history value of −1 follows the global setting, 0 keeps all. Filters take effect on refresh. External imports start with manual refresh. Failed, empty or wholly expired updates keep the last usable snapshot. Guide requests do not open a video stream.
+
+## Features from Alpha 3.1
 
 Open **Playlist tools → Open playlist editor** or use the pencil in the sidebar. The editor opens maximised. Playback can continue while you work. Scheduled playlist refreshes wait until the editor closes.
 
@@ -87,7 +97,7 @@ Relay explicitly disables MPV disk caching. curl and FFmpeg pass data through pi
 - **Ctrl+,** opens Settings. Use Appearance for dark, OLED black or light, four accent colours, interface scale and layout. Toolbar controls which player buttons and timeline appear. Relay remembers window size, maximisation and separate channel and guide divider positions.
 - **Settings → Channels** chooses provider, alphabetical, channel number or custom ordering. Right-click a channel to set a number. Drag a channel onto another to insert before it. Use Select to drag a block, or choose Edit selected → Move to top. Manual moves switch to custom order and turn off favourite pinning. The order applies across groups. Recent retains chronological sorting. Numbers and custom order survive refresh for matching stream IDs and are included in portable backups.
 - **Manage logos** searches names and filters missing and custom images. Missing includes empty sources, failed downloads seen in this session and missing local overrides. Choose a local image up to 8 MiB or refresh a provider logo. Reset removes a local link. Shortcut bindings, logo links, programme favourites and quality history stay on this computer.
-- **TV guide → Search guide** offers On now, Next hour, Sports and Favourites. Search checks titles and descriptions. Sports uses title and category keywords. Star a programme to highlight the same title across the guide. Manage reminders from Explore programmes and set the notice period under **Settings → TV guide**.
+- **TV guide → Full guide → Find programme** offers On now, Next hour, Sports and Favourites. Search checks titles and descriptions. Sports uses title and category keywords. Star a programme to highlight the same title across the guide. Manage reminders from Explore programmes and set the notice period under **Settings → TV guide**.
 - **Channel health** shows 24 hours, 7 days, 30 days or all-time measurements. The new periods begin with v0.7 and use one-minute aggregates. Playback time and buffering duration use roughly one-second samples. Select a channel to compare approved alternatives and similar names. A recommendation needs at least 60 samples per candidate and two eligible versions. The score divides playing samples by total samples plus interruptions. Recommendations never change the approved failover order.
 
 ## Features from v0.6
@@ -112,8 +122,8 @@ Under **Settings → Playback**, choose the number of interruptions in five minu
 ### Programme guide
 
 - Click a programme to see its description, category and artwork when the XMLTV source supplies them. Click the channel name to tune. Green indicates sport, blue news, rose movies and amber children's programmes. A vertical marker shows the current time.
-- **TV guide → Search guide** searches current and upcoming programme titles across XMLTV stations. Results use source schedule time and appear in pages of 60. Choose a future programme to set or cancel a reminder. Leave Relay running for KDE notifications at the configured lead time.
-- Click **Match guide…** or right-click a channel and choose **Guide & matching**. Search station names or IDs, select the match, set a time shift in minutes and save. A positive shift moves programmes later. Matching and offsets apply to channel listings, programme details and the full-screen banner. Global search uses the original station times.
+- **TV guide → Full guide → Find programme** searches current and upcoming programme titles across XMLTV stations. Results use source schedule time and appear in pages of 60. Choose a future programme to set or cancel a reminder. Leave Relay running for KDE notifications at the configured lead time.
+- Click an empty time slot or right-click a channel and choose **Assign EPG**. Search station names or IDs, select the match, set a time shift in minutes and save. A positive shift moves programmes later. Matching and offsets apply to channel listings, programme details and the full-screen banner. Global search uses the original station times.
 - Choose 30, 60 or 120 minutes per column. Each view spans four columns. Refresh XMLTV once to populate the new fields if using an older local guide.
 
 ### Filters, editing and changes

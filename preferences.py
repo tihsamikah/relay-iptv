@@ -131,7 +131,7 @@ class Preferences:
         body.append(button('Automatic backups',self.backup_settings))
         page('Health')
         add(body,button('Resources and stability',self.resources),button('Recording storage and series',self.storage_settings))
-        page('About','Relay IPTV 1.0.0 Alpha 3.1   ·   GTK 4, FFmpeg and libmpv')
+        page('About','Relay IPTV 1.0.0 Alpha 4   ·   GTK 4, FFmpeg and libmpv')
         def save():
             old_days=self.prefs['guide_days']
             for key,w in fields.items():
@@ -147,7 +147,7 @@ class Preferences:
             self.nav_settings();self.update(self.page,True);d.close()
             if old_days!=self.prefs['guide_days']:self.rebuild(kinds=['guide'])
             else:self.schedule()
-        add(panel,add(box(False,8),label('Relay   /   1.0 Alpha 3.1','muted',True),button('Cancel',d.close),button('Save changes',save,'primary')))
+        add(panel,add(box(False,8),label('Relay   /   1.0 Alpha 4','muted',True),button('Cancel',d.close),button('Save changes',save,'primary')))
         d.present()
     def manage(self,row=None):
         d,panel=self.dialog('Add to group' if row else 'Manage groups',520,570)

@@ -130,7 +130,7 @@ class Logos:
         img=Gtk.Image.new_from_pixbuf(pix);img.set_pixel_size(widget.img_size)
         widget.remove(widget.get_first_child());widget.append(img)
 
-def timeline(start,shows=None,span=7200,details=None,stars=(),schedule=None):
+def timeline(start,shows=None,span=7200,details=None,stars=(),schedule=None,badges=None):
     header=shows is None
     area=Gtk.DrawingArea(hexpand=True,content_height=28 if header else 48)
     def fmt(t):return time.strftime('%H:%M',time.localtime(t))
@@ -159,8 +159,10 @@ def timeline(start,shows=None,span=7200,details=None,stars=(),schedule=None):
             x=n*width/4
             cr.set_source_rgb(.19,.21,.27);cr.rectangle(x,0,1,height);cr.fill()
             if header:text(x+6,4,width/4-8,fmt(start+n*span/4),dim)
-        if header:return
-        if not shows:text(10,14,width-14,'Match guide…',dim)
+        if header:
+            x=(now-start)*width/span
+            cr.set_source_rgb(.42,.96,.77);cr.rectangle(x,0,3,height);cr.fill();return
+        if not shows:text(10,14,width-14,'No listing  ·  Assign EPG',dim)
         for title,a,b,*meta in shows:
             x=max(0,(a-start)*width/span);right=min(width,(b-start)*width/span)
             if right-x<2:continue
@@ -172,9 +174,9 @@ def timeline(start,shows=None,span=7200,details=None,stars=(),schedule=None):
             cr.set_source_rgb(*color)
             if active and not cat:cr.set_source_rgb(.28,.23,.51)
             cr.rectangle(x+1,1,right-x-2,height-2);cr.fill()
-            text(x+7,4,right-x-12,('★  ' if title.casefold() in stars else '')+title,(.97,.96,1))
+            text(x+7,4,right-x-12,(badges(title,a,b) if badges else '')+('★  ' if title.casefold() in stars else '')+title,(.97,.96,1))
             text(x+7,24,right-x-12,fmt(a)+' – '+fmt(b),dim)
         x=(now-start)*width/span
-        cr.set_source_rgb(.42,.92,.77);cr.rectangle(x,0,2,height);cr.fill()
+        cr.set_source_rgb(.42,.92,.77);cr.rectangle(x,0,3,height);cr.fill()
     area.set_draw_func(draw)
     return area

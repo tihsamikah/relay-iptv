@@ -167,7 +167,7 @@ class Browse:
         panel=box(True,2,5)
         def run(fn):
             menu.popdown();later(fn,row)
-        for name,fn in [('Play',self.play),('Channel versions',self.versions),('Guide & matching',self.listings),('Alternative streams',self.alternatives),
+        for name,fn in [('Play',self.play),('Channel versions',self.versions),('Assign EPG',self.listings),('Alternative streams',self.alternatives),
                         ('Favourite lists',self.fav_menu),('Channel number',self.set_number),('Channel logo',self.logo_manager),('Select',self.mark),('Add to group',self.manage),('Hide / show',lambda item:self.hide_item('Channel',item[0],item[1]))]:
             panel.append(button(name,lambda action=fn:run(action),'flat'))
         menu.connect('closed',lambda w:w.unparent() if w.get_parent() else None)

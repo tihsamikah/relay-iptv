@@ -1,6 +1,6 @@
 # Relay IPTV desktop roadmap
 
-**v1.0.0 Alpha 3.1 is available for testing.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
+**v1.0.0 Alpha 4 is available for testing.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
 
 The starting point is [v0.9.0](https://github.com/tihsamikah/relay-iptv/tree/v0.9.0), with libmpv and FFmpeg for playback and 47 automated tests passing at release. The checklist below includes enhancements to existing features and checks to repeat before release.
 
@@ -63,16 +63,16 @@ The v0.9 migration handled 53,936 channels, 33,337 visible channels and 286,389 
 
 ### Guide layout and navigation
 
-- [ ] Build a full-window guide with adjustable channel width, row height and timeline zoom.
-- [ ] Add a prominent current-time marker, date and time navigation, programme details and colour-coded categories.
-- [ ] Show recording and reminder indicators, improve empty listings and add a “What's on now” view across favourites.
+- [x] Build a full-window guide with adjustable channel width, row height and timeline zoom.
+- [x] Add a prominent current-time marker, date and time navigation, programme details and colour-coded categories.
+- [x] Show recording and reminder indicators, improve empty listings and add a “What's on now” view across favourites.
 
 ### Optional external listings
 
-- [ ] Integrate [iptv-org/epg](https://github.com/iptv-org/epg) and its [community guide directory](https://github.com/iptv-org/epg/blob/master/GUIDES.md). Start with compatible pre-generated XMLTV feeds. Offer local generation separately.
-- [ ] Allow selective downloads by country, language and relevant channels. Respect source usage conditions and avoid excessive requests.
-- [ ] Manage each guide’s priority, refresh schedule, time correction and retention. Show availability, last successful refresh, downloads and errors.
-- [ ] Keep the last usable guide if an update fails. Fetch listings independently of video playback without using another stream slot.
+- [x] Integrate [iptv-org/epg](https://github.com/iptv-org/epg) and its [community guide directory](https://github.com/iptv-org/epg/blob/master/GUIDES.md). Start with compatible pre-generated XMLTV feeds. Offer local generation separately.
+- [x] Allow selective downloads by country, language and relevant channels. Respect source usage conditions and avoid excessive requests.
+- [x] Manage each guide’s priority, refresh schedule, time correction and retention. Show availability, last successful refresh, downloads and errors.
+- [x] Keep the last usable guide if an update fails. Fetch listings independently of video playback without using another stream slot.
 
 ### Fallback and gap filling
 
@@ -83,16 +83,16 @@ The v0.9 migration handled 53,936 channels, 33,337 visible channels and 286,389 
 | Partial | Available | Fill uncovered time ranges without duplicating or replacing valid programmes |
 | Missing | Missing | Flag the channel for review |
 
-- [ ] Implement fallback by station and by uncovered time range. Allow a preferred external source to override incorrect provider listings.
-- [ ] Add **Assign EPG** to the channel context menu. Search across sources, preview programmes and times, apply a correction and save or reset the assignment.
-- [ ] Let users share one schedule across confirmed equivalent versions. Check regional and time-delayed variants such as +1 before sharing.
-- [ ] Preserve approved mappings across refreshes and offer to reuse them when changing providers where channel identities match.
+- [x] Implement fallback by station and by uncovered time range. Allow a preferred external source to override incorrect provider listings.
+- [x] Add **Assign EPG** to the channel context menu. Search across sources, preview programmes and times, apply a correction and save or reset the assignment.
+- [x] Let users share one schedule across confirmed equivalent versions. Check regional and time-delayed variants such as +1 before sharing.
+- [x] Preserve approved mappings across refreshes and offer to reuse them when changing providers where channel identities match.
 
 ### Matching and coverage
 
-- [ ] Use TV guide IDs, names, aliases, country, language, region, prior approvals and equivalent streams. Account for common prefixes and quality suffixes.
-- [ ] Show confidence ratings. Support bulk approval of strong matches and individual review of ambiguous ones.
-- [ ] Report total coverage, provider, external and shared listings, missing or expired schedules and suggested matches. Filter by provider, country, group and favourites.
+- [x] Use TV guide IDs, names, aliases, country, language, region, prior approvals and equivalent streams. Account for common prefixes and quality suffixes.
+- [x] Show confidence ratings. Support bulk approval of strong matches and individual review of ambiguous ones.
+- [x] Report total coverage, provider, external and shared listings, missing or expired schedules and suggested matches. Filter by provider, country, group and favourites.
 
 ## 6. Recording reliability and conflicts
 
