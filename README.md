@@ -1,8 +1,19 @@
-# Relay IPTV v1.0.0 Alpha 2
+# Relay IPTV v1.0.0 Alpha 3
 
 Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG-TS channels in the main window. It uses libmpv for rendering, FFmpeg for timestamp correction and curl for the stream connection. It uses the first video track and passes through compatible audio and subtitle tracks. HLS playlists, DRM, catch-up and on-demand libraries are outside this version’s playback support.
 
-## Testing Alpha 2
+## Testing Alpha 3
+
+Open **Playlist tools → Open playlist editor** or use the pencil in the sidebar. The editor opens maximised. Playback can continue while you work. Scheduled playlist refreshes wait until the editor closes.
+
+- Filter channels by provider, group, name or visibility. Changing filters clears the selection. Tick individual rows, select a page or select every matching result across pages.
+- Hide, show, rename or move selected items. Moving a group moves its current channels across providers into an existing or new local group. Showing a channel leaves group hides and other filters in effect.
+- Clean up prefixes, quality and codec suffixes, or change capitalisation. Find and replace is case-sensitive and supports optional regular expressions with capture references such as `\1`.
+- Preview the before and after columns, then apply. Relay keeps original provider names and memberships so you can restore them. Undo and redo cover the last 20 batches across restarts, including automatic rule changes. Conflicting quick edits are protected.
+- **Save for future imports** supports channel cleanup, replacement, hiding and moves. Check the scope in the preview. Future matches use the provider, original group and original name search, independent of checked rows and visibility. Rules run in saved order for newly added channel IDs on refresh. Existing local names and moves take priority. Removing a saved rule leaves existing edits in place.
+- Portable backups include moves and rules. Restoring a backup clears editor history.
+
+## Features from Alpha 2
 
 ### Channel Versions 2.0
 

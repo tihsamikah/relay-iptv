@@ -52,6 +52,7 @@ class Providers:
     def schedule(self):
         if self.busy:return
         self.maintenance()
+        if getattr(self,'editing_playlist',False):return
         jobs=catalog.due(self.feeds,time.time())
         if jobs:self.load(jobs)
 

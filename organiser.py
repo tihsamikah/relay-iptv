@@ -187,7 +187,7 @@ class Organiser:
         d,panel=self.dialog('Playlist tools',590,550)
         pages=Gtk.Stack(vexpand=True)
         switch=Gtk.StackSwitcher(stack=pages,halign=Gtk.Align.START)
-        add(panel,switch,pages)
+        add(panel,switch,button('Open playlist editor',lambda:(d.close(),self.playlist_editor()),'primary'),pages)
         groups=box(True,8);rules=box(True,8);files=box(True,10)
         pages.add_titled(groups,'groups','Groups')
         pages.add_titled(rules,'rules','Hide rules')

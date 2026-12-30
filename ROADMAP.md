@@ -1,6 +1,6 @@
 # Relay IPTV desktop roadmap
 
-**v1.0.0 Alpha 2 is available for testing.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
+**v1.0.0 Alpha 3 is available for testing.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
 
 The starting point is [v0.9.0](https://github.com/tihsamikah/relay-iptv/tree/v0.9.0), with libmpv and FFmpeg for playback and 47 automated tests passing at release. The checklist below includes enhancements to existing features and checks to repeat before release.
 
@@ -54,10 +54,10 @@ The v0.9 migration handled 53,936 channels, 33,337 visible channels and 286,389 
 
 ## 4. Advanced playlist editor
 
-- [ ] Provide a full-window editor with multi-selection for channels and groups. Support bulk hide, unhide, rename and move operations.
-- [ ] Support find and replace, optional regular expressions and removal of provider prefixes, quality labels and codec suffixes.
-- [ ] Preview changes before applying them. Preserve original names and provide multi-level undo and redo.
-- [ ] Save editing rules and apply them to new channels after refresh. For example, display “UK | BBC ONE FHD” as “BBC One” while retaining the original label.
+- [x] Provide a full-window editor with multi-selection for channels and groups. Support bulk hide, unhide, rename and move operations.
+- [x] Support find and replace, optional regular expressions and removal of provider prefixes, quality labels and codec suffixes.
+- [x] Preview changes before applying them. Preserve original names and provide multi-level undo and redo.
+- [x] Save editing rules and apply them to new channels after refresh. For example, display “UK | BBC ONE FHD” as “BBC One” while retaining the original label.
 
 ## 5. EPG 2.0
 

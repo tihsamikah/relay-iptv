@@ -39,7 +39,7 @@ def export(path,fields,history,events):
         match=re.match(key+r' (?:version )?[vn]?(\d+(?:\.\d+)+)',fields.get(key,''))
         if match:versions[key]=match[1]
     with private_file(path) as out:
-        json.dump(dict(relay='1.0.0-alpha.2',versions=versions,
+        json.dump(dict(relay='1.0.0-alpha.3',versions=versions,
             columns=['buffer_seconds','bitrate_mbps','dropped_frames'],
             samples=[[float(a),float(b),int(c)] for a,b,c in history],
             events=[[int(t),e] for t,e in events if e in EVENTS]),out,indent=2,allow_nan=False)

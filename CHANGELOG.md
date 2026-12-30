@@ -1,5 +1,11 @@
 # Relay IPTV changelog
 
+## 1.0.0-alpha.3
+
+- Added a full-window playlist editor with paged selection, bulk visibility, renaming, local group moves and before-and-after previews.
+- Added prefix, quality and codec cleanup, case formatting, literal and regex replacements, and reusable rules for newly imported channels.
+- Preserved provider data and added 20 levels of persistent undo and redo. Portable backups now include local moves and rules.
+
 ## 1.0.0-alpha.2
 
 - Added manual and bulk grouping, permanent suggestion exclusions, undo, version selection in the library and optional guide copying.

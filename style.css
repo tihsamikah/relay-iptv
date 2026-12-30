@@ -73,3 +73,6 @@ button.rec:hover {background:#6b263a;}
 .hud.playback-hud {padding:18px 22px 20px;}
 .playback-hud progressbar {margin:0 0 3px;}
 .playback-hud button {padding:7px 11px;}
+.editor-side {background:alpha(#8187a8,.08);border:1px solid alpha(#8187a8,.24);border-radius:14px;padding:16px;}
+.editor-line {border-bottom:1px solid alpha(#8187a8,.18);padding:7px 6px;min-height:28px;}
+.editor-line:hover {background:alpha(#9986ff,.08);}

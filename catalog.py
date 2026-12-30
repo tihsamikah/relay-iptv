@@ -163,6 +163,13 @@ def refresh(c,feeds,jobs,login,report,days=0):
             if login and kind=='channels':break
     for kind in sorted(changed):publish(kind,feeds,days)
     save(c,feeds)
+    if 'channels' in changed:
+        import playlist
+        try:
+            count=playlist.apply_rules(c)
+            if count:messages.append(f'{count:,} automatic playlist edits')
+        except Exception:
+            messages.append('Library updated. Automatic edits failed. Review saved rules.')
     return '   /   '.join(messages)
 
 

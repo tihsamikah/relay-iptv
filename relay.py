@@ -32,9 +32,10 @@ from favourites import Favourites
 from tray import Desktop
 from cinema import Cinema
 from browse import Browse
+from editor import Editor
 HERE=Path(__file__).resolve().parent
 
-class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cinema,Desktop,Favourites,Recorder,Channels,Controls,Quality,Preferences,Sources,Connections,Organiser,Viewing,Studio,Diagnostics,Station,Browse):
+class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cinema,Desktop,Favourites,Recorder,Channels,Controls,Quality,Preferences,Sources,Connections,Organiser,Viewing,Studio,Diagnostics,Station,Browse,Editor):
     def __init__(self):
         super().__init__(application_id='io.local.RelayIPTV')
         self.started=time.monotonic();self.cpu_time=self.started;self.cpu_last=time.process_time()
@@ -84,7 +85,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.side=style(box(True),'side');self.side.set_size_request(184,-1)
         inner=box(True,6,14);self.side.append(inner)
         mark=Gtk.Image.new_from_file(str(HERE/'relay.svg'));mark.set_pixel_size(36)
-        brand=add(box(False,10),mark,label('Relay','brand',True),label('1.0 α2','muted'))
+        brand=add(box(False,10),mark,label('Relay','brand',True),label('1.0 α3','muted'))
         brand.set_margin_bottom(3);inner.append(brand)
         for name,icon in [('All channels','▦'),('Favourites','★'),('Recent','◷')]:
             b=button('',lambda n=name:self.choose(n),'nav')
@@ -99,7 +100,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.filter_rendered=''
         self.groupbox=box(True,2);self.gscroll=scroll(self.groupbox)
         self.sections(inner)
-        self.nav_tools=add(box(False,4),button('Playlist tools',self.tools_dialog),button('◷',self.activity,'','Activity and searches'))
+        self.nav_tools=add(box(False,4),button('Playlist tools',self.tools_dialog),button('✎',self.playlist_editor,'','Playlist editor'),button('◷',self.activity,'','Activity and searches'))
         add(inner,self.filter,self.gscroll,
             add(box(False,4),self.meter,button('↻',self.monitor,'flat','Check provider connections')),
             add(box(False,4),button('Recordings',self.recordings),button('Health',self.health_dialog)),
@@ -269,9 +270,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         if not data:
             self.notice.set_text('Open Providers to add a playlist.');return
         with contextlib.closing(db('channels')) as c:
-            if self.scope and any(x[1]=='provider' for x in c.execute('pragma table_info(ch)')):
-                self.groups=c.execute('select g,count(*) from ch where provider=? group by g order by g collate nocase',(self.scope,)).fetchall()
-            else:self.groups=c.execute('select * from groups').fetchall()
+            self.groups=group_counts(c,self.scope)
         self.summary.set_tooltip_text(time.strftime('Updated %d %b, %H:%M',time.localtime(data[2])))
         self.count_visibility()
         with contextlib.closing(db('channels')) as c:self.change_counts=insights.summary(c)
@@ -562,7 +561,8 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         if self.prefs['remember']:
             with contextlib.closing(db('channels')) as channels:
                 original=channels.execute('select g from ch where k=?',(self.last,)).fetchone()
-            if original:self.write('last/Group/'+original[0],self.last)
+            moved=self.state.execute('select destination from placements where k=?',(self.last,)).fetchone()
+            if original:self.write('last/Group/'+(moved or original)[0],self.last)
             mode,group=self.play_group
             if mode=='Custom' and group:self.write('last/Custom/'+group,self.last)
             self.group_resume()

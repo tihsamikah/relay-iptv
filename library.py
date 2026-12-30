@@ -35,6 +35,8 @@ def settings():
         create table if not exists excluded(k text primary key);
         create index if not exists by_channel on members(k);
     """)
+    import playlist
+    c.executescript(playlist.SCHEMA)
     c.executescript(insights.SCHEMA)
     return c
 
@@ -143,12 +145,30 @@ def build(kind,path,report=lambda n:None,login=None,destination=None):
 def info(kind):
     if not (ROOT/(kind+'.db')).exists():return None
     with contextlib.closing(db(kind)) as c:return c.execute('select * from info').fetchone()
+def channel_source(c,columns):
+    if not c.execute('select 1 from s.placements limit 1').fetchone():return ' from ch '
+    # Keep the provider row ID for stable ordering and the raw group in main.ch.
+    fields=','.join('raw.'+name for name in ('k','name','id','url','fold','logo','country','language','provider','variant') if name in columns)
+    return f""" from (select raw.rowid as rowid,{fields},coalesce(m.destination,raw.g) as g
+                from main.ch raw left join s.placements m on m.k=raw.k) ch """
+
+
+def group_counts(c,scope=None):
+    c.execute('attach database ? as s',(str(ROOT/'settings.db'),))
+    columns={r[1] for r in c.execute('pragma table_info(ch)')}
+    source=channel_source(c,columns)
+    if scope and 'provider' in columns:
+        return c.execute('select g,count(*)'+source+'where provider=? group by g order by g collate nocase',(scope,)).fetchall()
+    if source==' from ch ':return c.execute('select * from groups').fetchall()
+    return c.execute('select g,count(*)'+source+'group by g order by g collate nocase').fetchall()
+
+
 def selection(c,mode,group,term):
     c.execute('attach database ? as s',(str(ROOT/'settings.db'),))
     c.create_function('folded',1,str.casefold,deterministic=True)
     columns={col[1] for col in c.execute('pragma table_info(ch)')}
     logo='ch.logo' if 'logo' in columns else "''"
-    sql=' from ch '
+    sql=channel_source(c,columns)
     if mode=='Recent':sql+='join s.recent r on ch.k=r.k '
     if mode=='Favourites':sql+='join s.fav f on ch.k=f.k '
     args=[];filters=[]
@@ -181,7 +201,7 @@ def selection(c,mode,group,term):
         group_rules=[(scope,t) for scope,t in rules if scope!='Channel']
         if group_rules:
             c.create_function('group_hidden',1,lambda g:int(group_hidden(g,group_rules)))
-            filters.append('ch.g not in (select g from groups where group_hidden(g))')
+            filters.append('ch.g not in (select g from groups where group_hidden(g) union select destination from s.placements where group_hidden(destination))')
         for scope,t in rules:
             if scope=='Channel':
                 filters.append('instr(ch.fold,?)=0');args.append(t.casefold())
