@@ -1,6 +1,6 @@
 """Local playlist edits. The provider snapshots remain read-only."""
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass,field
 import json
 import re
 import time
@@ -118,11 +118,31 @@ def matches(item,provider,group,term):
     return not term or term.casefold() in item.original.casefold() or term.casefold() in item.name.casefold()
 
 
+@dataclass(frozen=True,slots=True)
+class InvalidName:
+    item:Item
+    proposed:str
+    reason:str
+
+
+def name_error(name):
+    if not name:return 'Empty name'
+    if '\0' in name:return 'Contains a null character'
+    if len(name)>4096:return f'{len(name):,} characters (limit 4,096)'
+    return ''
+
+
 @dataclass
 class Plan:
     title:str
     changes:list
     preview:list
+    errors:list=field(default_factory=list)
+    unchanged:int=0
+    valid:int=0
+
+    @property
+    def processed(self):return self.valid+self.unchanged+len(self.errors)
 
 
 def preview(items,groups,keys,group_mode,rule,save=False):
@@ -130,7 +150,7 @@ def preview(items,groups,keys,group_mode,rule,save=False):
     transform=validate(rule)
     if save and (group_mode or action not in ('clean','replace','hide','move')):
         raise ValueError('This action cannot be saved as a rule.')
-    changes=[];examples=[]
+    changes=[];examples=[];errors=[];unchanged=0
     moving=action in ('move','return')
     selected=(item for item in items.values() if item.group in keys) if group_mode and moving else (
         (groups if group_mode else items)[key] for key in keys)
@@ -152,16 +172,21 @@ def preview(items,groups,keys,group_mode,rule,save=False):
             old=item.name
             try:new=item.original if action=='reset' else transform(old).strip()
             except GLib.Error as exc:raise ValueError('Check the pattern, replacement or regex complexity.') from exc
-            if not new or len(new)>4096 or '\0' in new:
-                raise ValueError('An edit would produce an empty or invalid name. Adjust the selection.')
+            reason=name_error(new)
+            if reason:
+                errors.append(InvalidName(item,new,reason))
+                continue
             after=None if new==item.original else new
-        if before==after:continue
+        if before==after:
+            unchanged+=1
+            continue
         changes.append((table,item.key,before,after))
-        examples.append((item.name,old,new))
-    if save:
+        examples.append((item.original,old,new))
+    valid=len(changes)
+    if save and (valid or not errors):
         changes.append(('edit_rules',f'{time.time_ns():020d}-{uuid.uuid4().hex}',None,json.dumps(rule)))
         examples.append(('Future imports','New rule',describe(rule)))
-    return Plan(ACTIONS[CODES.index(action)],changes,examples)
+    return Plan(ACTIONS[CODES.index(action)],changes,errors+examples,errors,unchanged,valid)
 
 
 def describe(rule):
@@ -230,7 +255,7 @@ def apply_rules(c):
                 if not matches(item,rule['provider'],rule['group'],rule['term']):continue
                 if fn and not alias:
                     candidate=fn(title).strip()
-                    if candidate and len(candidate)<=4096 and '\0' not in candidate:title=candidate
+                    if not name_error(candidate):title=candidate
                 elif rule['action']=='move' and not placement:destination=rule['value'].strip()
                 elif rule['action']=='hide':hide=True
             if title!=name:changes.append(('aliases',key,None,title))

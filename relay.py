@@ -85,7 +85,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.side=style(box(True),'side');self.side.set_size_request(184,-1)
         inner=box(True,6,14);self.side.append(inner)
         mark=Gtk.Image.new_from_file(str(HERE/'relay.svg'));mark.set_pixel_size(36)
-        brand=add(box(False,10),mark,label('Relay','brand',True),label('1.0 α3','muted'))
+        brand=add(box(False,10),mark,label('Relay','brand',True),label('1.0 α3.1','muted'))
         brand.set_margin_bottom(3);inner.append(brand)
         for name,icon in [('All channels','▦'),('Favourites','★'),('Recent','◷')]:
             b=button('',lambda n=name:self.choose(n),'nav')

@@ -92,10 +92,14 @@ class PlaylistWindow:
         self.apply_btn=button('Apply changes',self.apply,'primary')
         self.back=button('Back to editing',self.cancel)
         self.summary=multiline('')
+        self.summary.set_max_width_chars(29)
+        self.summary_scroll=scroll(self.summary)
+        self.errors_only=Gtk.CheckButton(label='Show errors only')
+        self.errors_only.connect('toggled',lambda *_:self.draw(0) if self.plan else None)
         self.side=style(box(True,12,4),'editor-side')
         self.side.set_size_request(295,-1)
         self.form_scroll=scroll(self.form)
-        add(self.side,self.form_scroll,self.preview_btn,self.summary,self.back,self.apply_btn)
+        add(self.side,self.form_scroll,self.preview_btn,self.summary_scroll,self.errors_only,self.back,self.apply_btn)
         self.note=cell('','muted')
         self.body=add(box(False,18),left,self.side)
         add(d,header,self.filters,self.body,self.note)
@@ -164,7 +168,8 @@ class PlaylistWindow:
         self.pick.set_visible(not preview and not rules)
         self.side.set_visible(preview or not rules)
         self.form_scroll.set_visible(not preview);self.preview_btn.set_visible(not preview)
-        for w in (self.summary,self.back,self.apply_btn):w.set_visible(preview)
+        self.errors_only.set_visible(bool(preview and self.plan.errors))
+        for w in (self.summary_scroll,self.back,self.apply_btn):w.set_visible(preview)
         self.summary.set_vexpand(True);self.summary.set_valign(Gtk.Align.START)
         for w,done in ((self.undo,1),(self.redo,0)):
             order='desc' if done else 'asc'
@@ -244,11 +249,12 @@ class PlaylistWindow:
 
     def draw(self,page):
         clear(self.table);clear(self.headings)
-        rows=self.plan.preview if self.plan else self.rows
+        rows=self.rows
+        if self.plan:rows=self.plan.errors if self.errors_only.get_active() else self.plan.preview
         mode=self.mode.get_selected()
         self.page=max(0,min(page,(len(rows)-1)//PAGE))
         start=self.page*PAGE
-        if self.plan:headers=['ITEM','BEFORE','AFTER']
+        if self.plan:headers=['RULE' if mode==2 else 'ORIGINAL NAME','BEFORE','PROPOSED']
         elif mode==2:headers=['RULE','FUTURE IMPORTS']
         elif mode:headers=['DISPLAY NAME','ORIGINAL GROUP','CHANNELS']
         else:headers=['CHANNEL','GROUP','PROVIDER']
@@ -261,7 +267,16 @@ class PlaylistWindow:
             end.set_size_request(90,-1);self.headings.append(end)
         for r in rows[start:start+PAGE]:
             line=style(box(False,10),'editor-line')
-            if self.plan:
+            if isinstance(r,pl.InvalidName):
+                item=r.item
+                names=add(box(True,2),cell(item.original,'channel'))
+                if not mode:
+                    source=self.app.playlists.get(item.provider,{}).get('name','Primary')
+                    names.append(cell(f'{source} · {item.group}','muted'))
+                proposal=r.proposed.replace('\0','␀') or '(empty)'
+                detail=add(box(True,2),cell('Skipped · '+r.reason,'editor-error'),cell(proposal,'muted'))
+                line.append(columns(names,cell(item.name,'muted'),detail))
+            elif self.plan:
                 name,old,new=r
                 line.append(columns(cell(name,'channel'),cell(old,'muted'),cell(new,'live')))
             elif mode==2:
@@ -287,7 +302,7 @@ class PlaylistWindow:
                 add(line,check,columns(names,cell(group,'muted'),cell(provider,'muted'),wide=True),state)
             self.table.append(line)
         if not rows:
-            self.table.append(multiline('No saved rules. Choose Channels and tick Save for future imports when previewing a change.' if mode==2 else 'No matches. Try clearing the filters.'))
+            self.table.append(multiline('No changes. Go back to adjust the edit.' if self.plan else 'No saved rules. Choose Channels and tick Save for future imports when previewing a change.' if mode==2 else 'No matches. Try clearing the filters.'))
         self.previous.set_sensitive(start>0);self.next.set_sensitive(start+PAGE<len(rows))
         self.position.set_text(f'{start+1:,} – {min(start+PAGE,len(rows)):,} of {len(rows):,}' if rows else '0 results')
         self.scroller.get_vadjustment().set_value(0)
@@ -304,17 +319,25 @@ class PlaylistWindow:
         save=self.keep.get_visible() and self.keep.get_active()
         keys=[r.key for r in self.rows if r.key in self.selected]
         def ready(plan):
-            if not plan.changes:self.note.set_text('No changes. Check the selected names and edit options.');return
-            message=f'{plan.title}\n\n{len(plan.changes)-int(save):,} changes across {len(keys):,} selected items.'
-            if save:message+='\n\nAlso save a rule for all new matching channels.\n'+self.scope_text(rule)
+            unit='groups' if group_mode and action not in ('move','return') else 'channels'
+            message=(f'{plan.title}\n\n{plan.processed:,} {unit} processed\n'
+                     f'{plan.valid:,} valid changes\n{plan.unchanged:,} unchanged\n'
+                     f'{len(plan.errors):,} invalid names')
+            if plan.errors:message+='\n\nSkipped items keep their current names.'
+            if save and plan.changes:message+='\n\nAlso save a rule for all new matching channels.\n'+self.scope_text(rule)
             self.show_plan(plan,message)
         self.run(lambda:pl.preview(self.channels,self.groups,keys,group_mode,rule,save),ready,'Preparing preview…')
 
     def show_plan(self,plan,message):
+        self.errors_only.set_active(False)
         self.plan=plan
+        self.apply_btn.set_sensitive(bool(plan.changes))
+        self.apply_btn.set_label('Apply valid changes' if plan.errors else 'Apply changes')
         self.summary.set_text(message)
         self.layout();self.draw(0)
-        self.note.set_text('Only changed items appear here. Provider data stays unchanged.')
+        self.note.set_text('Invalid names appear first. Applying saves all valid changes, even when filtered.'
+                           if plan.errors and plan.valid else 'No valid changes to apply.' if not plan.changes
+                           else 'Only changes appear here. Provider data stays unchanged.')
 
     def cancel(self):
         self.plan=None;self.layout();self.draw(0)
@@ -334,7 +357,11 @@ class PlaylistWindow:
         self.run(work,saved,'Saving local changes…')
 
     def apply(self):
-        self.save(lambda c:pl.commit(c,self.plan),'Playlist changes saved.')
+        plan=self.plan
+        if not plan or not plan.changes:return
+        message=(f'{plan.valid:,} changes applied · {plan.unchanged:,} unchanged · {len(plan.errors):,} invalid names skipped.'
+                 if plan.errors else 'Playlist changes saved.')
+        self.save(lambda c:pl.commit(c,plan),message)
 
     def history(self,undo):
         self.save(lambda c:pl.history(c,undo),'Change undone.' if undo else 'Change reapplied.')

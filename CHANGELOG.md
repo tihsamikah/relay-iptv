@@ -1,5 +1,10 @@
 # Relay IPTV changelog
 
+## 1.0.0-alpha.3.1
+
+- Preview invalid names with their original and proposed text, an explanation and an errors-only filter.
+- Count valid, unchanged and skipped rows separately. Apply and undo the valid batch while preserving skipped names and existing aliases.
+
 ## 1.0.0-alpha.3
 
 - Added a full-window playlist editor with paged selection, bulk visibility, renaming, local group moves and before-and-after previews.

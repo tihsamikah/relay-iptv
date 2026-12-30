@@ -86,8 +86,44 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(self.rows()[0][1],'BBC 1')
         pl.commit(self.c,self.plan([self.b],'replace',find='[HD]',value='Live'))
         self.assertIn('Live',self.rows()[1][1])
-        for params in [dict(find='(',regex=True),dict(find='BBC 1'),dict(find='')]:
+        for params in [dict(find='(',regex=True),dict(find='')]:
             with self.assertRaises(ValueError):self.plan([self.a],'replace',**params)
+
+    def test_mixed_errors_preserve_alias_and_undo(self):
+        pl.commit(self.c,self.plan([self.a],'rename',value='[UK]'))
+        plan=self.plan([self.a,self.b,self.f],'clean',options=['prefix'])
+        self.assertEqual((plan.processed,plan.valid,plan.unchanged,len(plan.errors)),(3,1,1,1))
+        error=plan.errors[0]
+        self.assertEqual((error.item.original,error.item.name,error.proposed,error.reason),
+                         (self.data[0][1],'[UK]','','Empty name'))
+        pl.commit(self.c,plan)
+        self.assertEqual([r[1] for r in self.rows()],['[UK]','BBC TWO [HD]','Film 4'])
+        pl.history(self.c,True)
+        self.assertEqual(self.rows()[1][1],self.data[1][1])
+        pl.history(self.c,False)
+        self.assertEqual(self.rows()[0][1],'[UK]')
+
+    def test_invalid_only_cannot_save_or_add_history(self):
+        plan=self.plan([self.f],'replace',find='Film 4',save=True)
+        self.assertEqual(len(plan.errors),1)
+        self.assertFalse(plan.changes)
+        with self.assertRaises(ValueError):pl.commit(self.c,plan)
+        self.assertFalse(self.c.execute('select * from edit_history').fetchone())
+
+    def test_group_errors_and_long_names(self):
+        plan=self.plan(['News','Film'],'replace',True,find='News')
+        self.assertEqual((plan.errors[0].item.key,plan.unchanged),('News',1))
+        plan=self.plan([self.a,self.f],'replace',find='.',regex=True,value='x'*400)
+        self.assertEqual((plan.valid,len(plan.errors)),(1,1))
+        self.assertIn('4,096',plan.errors[0].reason)
+
+    def test_rule_excluded_from_counts_and_bad_import_skipped(self):
+        plan=self.plan([self.a,self.b,self.f],'replace',find='^Film 4$| HEVC$',regex=True,save=True)
+        self.assertEqual((plan.processed,plan.valid,plan.unchanged,len(plan.errors)),(3,1,1,1))
+        pl.commit(self.c,plan)
+        self.data.extend([('News','Film 4'),('News','ABC HEVC')])
+        self.refresh()
+        self.assertEqual([r[1] for r in self.rows()][3:],['Film 4','ABC'])
 
     def test_persistent_scoped_rules_and_automatic_undo(self):
         pl.commit(self.c,self.plan([self.a],'clean',save=True,options=['prefix','codec','quality'],group='News',term='BBC',provider=self.feeds[0]['ref']))
