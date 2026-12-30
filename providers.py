@@ -81,6 +81,8 @@ class Providers:
             self.refresh.set_sensitive(self.loaded)
             progress(message);self.log_notice('Library',message)
             if self.provider_cards:self.paint_cards()
+            from welcome import finish_setup
+            finish_setup(self,ok)
             if ok:self.maintenance()
         def work():
             try:

@@ -47,3 +47,5 @@ LIMITS.update(guide_days=(0,365),rank_by=(0,6),quota=(0,100000),warn_gb=(0,500),
 DEFAULTS.update(guide_days=0,rank_by=6,quota=0,warn_gb=2,keep_days=30,
                 backup_hours=0,backup_keep=10,nav_recent=True,nav_fav=True,
                 nav_sources=True,nav_tools=True,include_logos=False)
+LIMITS.update(rec_retries=(0,5),rec_delay=(5,300))
+DEFAULTS.update(rec_retries=1,rec_delay=15)

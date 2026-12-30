@@ -1,5 +1,11 @@
 # Relay IPTV changelog
 
+## 1.0.0-alpha.5
+
+- Added a recording calendar, conflict review, schedule priorities, bitrate estimates and live channel warnings.
+- Improved episode recognition and series cancellation. Scheduled retries preserve playable partial files and report recording outcomes.
+- Added guided first-run setup for providers, listings, language, playback, RAM and recording preferences. Existing libraries skip setup.
+
 ## Alpha 4 fixes
 
 - Fixed dark row backgrounds in the light theme and improved contrast in Settings, the channel list and both guide views.

@@ -74,7 +74,9 @@ class Recovery:
     def recovery_event(self,reason):
         self.incidents+=1
         self.event(reason)
-        if self.capture:self.finish_recording(True)
+        if self.capture:
+            self.capture['item']['failure']=reason
+            self.finish_recording(True,transient=True)
         self.recovery_note(reason)
 
     def recall_buffer(self,base):

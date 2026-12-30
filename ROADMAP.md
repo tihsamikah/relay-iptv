@@ -1,6 +1,6 @@
 # Relay IPTV desktop roadmap
 
-**v1.0.0 Alpha 4 is available for testing.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
+**v1.0.0 Alpha 5 is available for testing.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
 
 The starting point is [v0.9.0](https://github.com/tihsamikah/relay-iptv/tree/v0.9.0), with libmpv and FFmpeg for playback and 47 automated tests passing at release. The checklist below includes enhancements to existing features and checks to repeat before release.
 
@@ -96,17 +96,17 @@ The v0.9 migration handled 53,936 channels, 33,337 visible channels and 286,389 
 
 ## 6. Recording reliability and conflicts
 
-- [ ] Add a calendar of upcoming recordings and a central view of conflicts. Allow priorities and warn before a schedule conflicts with live viewing or another recording.
-- [ ] Estimate file sizes from observed bitrate and warn about insufficient disk space in advance.
-- [ ] Improve series scheduling and duplicate episode detection. Add configurable retries and improve recovery of partial recordings.
-- [ ] Report completion and explain failures. Verify that live recording shares the existing connection and respects the configured provider cap.
+- [x] Add a calendar of upcoming recordings and a central view of conflicts. Allow priorities and warn before a schedule conflicts with live viewing or another recording.
+- [x] Estimate file sizes from observed bitrate and warn about insufficient disk space in advance.
+- [x] Improve series scheduling and duplicate episode detection. Add configurable retries and improve recovery of partial recordings.
+- [x] Report completion and explain failures. Verify that live recording shares the existing connection and respects the configured provider cap.
 
 ## 7. First-run setup
 
-- [ ] Welcome new users and offer Xtream Codes or M3U import.
-- [ ] Confirm the provider connection limit, guide sources, preferred countries and languages.
-- [ ] Select a playback profile, RAM buffer, timeshift budget and recording preferences before importing the library.
-- [ ] Skip the wizard on upgrades and preserve existing settings.
+- [x] Welcome new users and offer Xtream Codes or M3U import.
+- [x] Confirm the provider connection limit, guide sources, preferred countries and languages.
+- [x] Select a playback profile, RAM buffer, timeshift budget and recording preferences before importing the library.
+- [x] Skip the wizard on upgrades and preserve existing settings.
 
 ## 8. Native Arch packaging and updates
 

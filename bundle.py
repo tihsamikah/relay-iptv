@@ -8,7 +8,7 @@ import catalog
 import library
 
 FIELDS='kind ref name enabled hours icon colour priority shift profile alerts hide groups'.split()
-PREFS='series record_schedule starred rank_language bindings groups_open providers_open size compact_size mini_size list_width guide_width maximized'.split()
+PREFS='series record_schedule starred preferred_country rank_language bindings groups_open providers_open size compact_size mini_size list_width guide_width maximized'.split()
 
 
 def digest(data):
@@ -77,12 +77,13 @@ def validate(extra):
         elif k.endswith('_width'):require(number(v,0,30000))
         elif k.endswith('_open') or k=='maximized':require(type(v)==bool)
         elif k=='bindings':require(isinstance(v,dict) and all(string(x) and x for x in v.values()))
-        elif k=='rank_language':require(string(v))
+        elif k in ('rank_language','preferred_country'):require(string(v))
         elif k=='starred':require(isinstance(v,list) and all(string(x) for x in v))
         else:
             require(isinstance(v,list))
             for job in v:
                 require(string(job['key']) and string(job['title']))
+                require(number(job.get('priority',1),0,2) and number(job.get('attempt',0),0,5))
                 if k=='series':
                     require(all(number(job[x],0,5400) for x in ('lead','tail')))
                 else:

@@ -1,6 +1,6 @@
 """One recorder sharing the active demuxer. Schedules use local wall time."""
 from contextlib import closing
-from datetime import datetime,timedelta
+from planner import Planner,PRIORITIES,RESERVE,advance,conflict,overlap,plan,forecast,retry
 import json,os,re,shutil,subprocess,time
 from pathlib import Path
 from gi.repository import Gtk,GLib,Gio
@@ -10,30 +10,9 @@ from playback import bridge,Player
 from station import clock,clear,multiline
 from controls import duration
 import epg, insights
-from housekeeping import episode
+from housekeeping import episode,legacy_episode
 
 REPEATS=('Once','Daily','Weekly')
-RESERVE=128*1024*1024
-
-
-def advance(job):
-    if not job['repeat']:return None
-    delta=timedelta(days=(0,1,7)[job['repeat']])
-    return dict(job,**{key:int((datetime.fromtimestamp(job[key])+delta).timestamp()) for key in ('start','end')})
-
-
-def conflict(a,b):
-    # Once both patterns have started, the weekly pattern repeats every 7 days.
-    anchor=max(a['start'],b['start'])
-    stop=anchor+8*86400
-    def intervals(job):
-        while job and job['end']<=anchor:job=advance(job)
-        while job and job['start']<stop:
-            yield job['start'],job['end']
-            job=advance(job)
-    return any(x<v and y>u for x,y in intervals(a) for u,v in intervals(b))
-
-
 def reserve(folder,channel,title):
     folder.mkdir(mode=0o700,parents=True,exist_ok=True)
     if shutil.disk_usage(folder).free<RESERVE:raise OSError('Low space')
@@ -58,19 +37,26 @@ def inspect_file(path):
     except (OSError,ValueError,KeyError,IndexError,subprocess.SubprocessError):return 0,'Unknown'
 
 
-class Recorder:
+class Recorder(Planner):
     def init_recorder(self):
         self.jobs=self.read('record_schedule',[])
         self.archive=self.read('archive',[])
         self.capture=None;self.pending_job=None;self.local_window=None;self.finalising=0
+        self.warned_jobs=set()
         self.rec_dir=Path(self.read('record_dir',str(Path(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_VIDEOS) or Path.home()/'Videos')/'Relay IPTV')))
         for item in self.archive:
-            if item['status']=='Recording':item['status']='Interrupted'
-            if item['status']=='Finalising':
+            if item['status'] in ('Recording','Finalising'):
+                if item['status']=='Recording':
+                    item['failure']='Relay exited during recording'
+                    item['partial']=True
+                    if item.get('job'):self.retry_job(item['job'],item['failure'])
+                item['status']='Finalising'
                 def retry(i=item):
                     seconds,res=inspect_file(i['path'])
                     def done():
-                        i['duration']=seconds;i['resolution']=res;i['status']='Saved' if seconds else 'Interrupted'
+                        i['duration']=seconds;i['resolution']=res;i['status']=('Partial' if i.get('partial') else 'Saved') if seconds else 'Interrupted'
+                        if not seconds:i.setdefault('failure','No playable video detected')
+                        self.log_notice('Recording recovery',i['title']+' · '+i['status'])
                         self.write('archive',self.archive)
                     later(done)
                 background(retry)
@@ -113,7 +99,15 @@ class Recorder:
         length.set_sensitive(False)
         mode.connect('notify::selected',lambda *_:length.set_sensitive(mode.get_selected()==1))
         folder=label(str(self.rec_dir),'muted',True);folder.set_tooltip_text(str(self.rec_dir))
-        note=label(self.space(),'muted',True)
+        note=multiline(self.space())
+        def preview(*_):
+            seconds=[3600,length.get_value()*60,show[2]-time.time()][mode.get_selected()]
+            text,low=forecast(self,row[0],seconds)
+            note.set_text(self.space()+'  ·  '+text+(' per hour' if not mode.get_selected() else ''))
+            if low:note.add_css_class('recording')
+            else:note.remove_css_class('recording')
+        mode.connect('notify::selected',preview);length.connect('value-changed',preview)
+        folder.connect('notify::label',preview);preview()
         def start(clip=False):
             if not self.playing or row[0]!=self.playing[0] or self.resolving:return d.close()
             end=[0,time.time()+length.get_value()*60,show[2]][mode.get_selected()]
@@ -161,6 +155,10 @@ class Recorder:
             path.unlink(missing_ok=True);return False
         item=dict(path=str(path),channel=row[1],title=show[0],description=show[3],art=show[5],
                   start=time.time(),duration=0,resolution='',position=0,watched=False,status='Recording')
+        if self.pending_job:
+            job=self.pending_job[0]
+            item['job']=dict(job,repeat=0)
+            if job.get('episode'):item['episode']=job['episode']
         self.archive.insert(0,item);self.write('archive',self.archive)
         self.capture=dict(item=item,end=end,clip=clip,scheduled=scheduled,pipe=p.pipe,size=0,changed=time.time())
         self.announce('Saving buffer' if clip else 'Recording started',row[1]+'  ·  '+show[0])
@@ -179,21 +177,32 @@ class Recorder:
         else:self.rec_button.set_tooltip_text('Record live TV')
         self.hud_record.set_label(self.rec_button.get_label())
 
-    def finish_recording(self,interrupted=False):
+    def retry_job(self,job,reason):
+        nxt=retry(job,time.time(),self.prefs['rec_retries'],self.prefs['rec_delay'])
+        if not nxt:return False
+        if any(j['key']==nxt['key'] and j['end']==nxt['end'] for j in self.jobs):return False
+        self.jobs.append(nxt);self.write('record_schedule',self.jobs)
+        self.announce('Recording retry queued',f"{job['title']} · {reason} · attempt {nxt['attempt']} at {clock(nxt['start'])}")
+        return True
+
+    def finish_recording(self,interrupted=False,transient=False):
         c=self.capture
         if not c:return
         if not c['clip'] and self.player.handle and self.player.pipe is c['pipe']:
             bridge.video_dump(self.player.handle,b'no',b'no',b'')
         self.capture=None;self.indicator()
         item=c['item'];item['duration']=round(time.time()-item['start'])
-        item['status']='Interrupted' if interrupted else 'Finalising'
+        item['status']='Finalising'
+        item['partial']=bool(interrupted)
+        if interrupted:item.setdefault('failure','Playback interrupted')
+        if transient and item.get('job'):self.retry_job(item['job'],item['failure'])
         self.write('archive',self.archive)
         self.finalising+=1
         def inspected(seconds,res):
             self.finalising-=1
             if seconds:item['duration']=seconds
             item['resolution']=res
-            item['status']='Interrupted' if interrupted or not seconds else 'Saved'
+            item['status']=('Partial' if interrupted else 'Saved') if seconds else 'Interrupted'
             if item['status']=='Interrupted' and 'failure' not in item:
                 item['failure']='Playback interrupted' if interrupted else 'No playable video detected'
             self.write('archive',self.archive)
@@ -235,11 +244,25 @@ class Recorder:
                 self.log_notice('Recording stopped',reason)
             done=c['clip'] and c['size'] and now-c['changed']>1
             if bad or done or (not c['clip'] and c['end'] and now>=c['end']):
-                self.finish_recording(bool(bad))
+                self.finish_recording(bool(bad),bad and reason in ('Stream closed','No new video packets'))
                 if c['scheduled'] and not bad:self.stop()
             else:self.indicator()
-        for job in list(self.jobs):
-            if job['start']>now:continue
+        for job in self.jobs:
+            key=(job['key'],job['start'])
+            if 0<job['start']-now<=90 and key not in self.warned_jobs:
+                self.warned_jobs.add(key)
+                alerts=[]
+                if self.playing and self.playing[0]!=job['key']:alerts.append('Live channel will switch')
+                if any(j is not job and overlap(job,j) for j in self.jobs):alerts.append('Check recording conflicts')
+                size,low=forecast(self,job['key'],job['end']-job['start'])
+                if low:alerts.append(size)
+                if alerts:self.announce('Upcoming recording',job['title']+' · '+' · '.join(alerts))
+        due=[j for j in self.jobs if j['start']<=now]
+        if due:
+            winners={id(job):winner for _,job,winner in plan(self.jobs,now,now+1)}
+        for job in due:
+            winner=winners.get(id(job))
+            self.warned_jobs.discard((job['key'],job['start']))
             self.jobs.remove(job)
             nxt=advance(job)
             while nxt and nxt['start']<=now:
@@ -247,30 +270,39 @@ class Recorder:
             if nxt:self.jobs.append(nxt)
             self.write('record_schedule',self.jobs)
             row=by_key(job['key'])
+            if winner:
+                self.announce('Recording missed',job['title']+' · Priority conflict with '+winner['title']);continue
             if now>=job['end'] or not row or self.capture or self.pending_job:
                 reason='Programme ended' if now>=job['end'] else 'Channel unavailable' if not row else 'Recorder busy'
                 self.announce('Recording missed',job['title']+'  ·  '+reason);continue
+            if job.get('attempt') and ((self.playing and self.playing[0]!=row[0]) or (self.resolving and self.target_key!=row[0])):
+                self.announce('Retry cancelled',job['title']+' · Live channel changed');continue
             tuned=bool(self.playing and self.playing[0]==row[0] and self.player.pipe and not self.resolving)
             if not tuned:
                 if not self.win.get_visible():
                     self.player.quiet=True
                     self.win.present()
                     GLib.timeout_add(450,self.return_to_tray)
-                self.play(row)
+                self.play(row,force=bool(self.playing and self.playing[0]==row[0] and not self.player.pipe))
             self.rec_failure='Stream failed to start'
-            self.pending_job=(job,row,self.request,not tuned,now+120)
+            self.pending_job=(job,row,self.request,not tuned,now+min(120,max(15,(job['end']-now)/2)))
         if self.pending_job:
             job,row,request,owned,deadline=self.pending_job
             if request!=self.request or now>=min(job['end'],deadline):
-                self.pending_job=None;self.announce('Recording missed',job['title']+' · '+('Channel changed' if request!=self.request else self.rec_failure))
+                self.pending_job=None
+                reason='Channel changed' if request!=self.request else self.rec_failure
+                if reason not in ('Stream failed to start','No buffered packets available') or not self.retry_job(job,reason):
+                    self.announce('Recording missed',job['title']+' · '+reason)
                 if owned and request==self.request:self.stop()
             elif self.playing and self.playing[0]==row[0] and self.player.pipe:
                 show=(job['title'],job['start'],job['end'],job['description'],'',job['art'])
                 if self.start_recording(row,show,job['end'],scheduled=owned):
                     self.pending_job=None
-                    if job.get('episode'):
-                        self.capture['item']['episode']=job['episode']
-                        self.write('archive',self.archive)
+                elif self.rec_failure!='No buffered packets available':
+                    self.pending_job=None
+                    self.announce('Recording missed',job['title']+' · '+self.rec_failure)
+                    if owned:self.stop()
+
         return True
 
     def return_to_tray(self):
@@ -297,51 +329,72 @@ class Recorder:
         series.connect('toggled',lambda w:repeat.set_sensitive(not w.get_active()))
         before,after=[Gtk.SpinButton.new_with_range(0,90,1) for _ in range(2)]
         before.set_value(self.prefs['pad_before']);after.set_value(self.prefs['pad_after'])
+        priority=Gtk.DropDown.new_from_strings(PRIORITIES);priority.set_selected(1)
         note=multiline('Keep Relay open. A scheduled recording will switch the live channel if necessary.')
+        estimate=multiline('')
+        def preview(*_):
+            r=matches[target.get_selected()]
+            text,low=forecast(self,r[0],end-start+60*(before.get_value()+after.get_value()))
+            estimate.set_text(text+'  ·  '+self.space())
+            if low:estimate.add_css_class('recording')
+            else:estimate.remove_css_class('recording')
+        target.connect('notify::selected',preview)
+        for spin in (before,after):spin.connect('value-changed',preview)
+        preview()
         def save():
             r=matches[target.get_selected()]
             shift=0 if direct else insights.remap(self.state,r[0],r[3])[1]
-            job=dict(key=r[0],channel=r[1],title=title,description=description,art=art,
+            job=dict(key=r[0],channel=r[1],title=title,description=description,art=art,priority=priority.get_selected(),
                      start=int(start+shift-60*before.get_value()),end=int(end+shift+60*after.get_value()),repeat=repeat.get_selected())
             if series.get_active():job['repeat']=0
             if not job['repeat']:
                 job['episode']=episode(r[0],title,description,start+shift)
-                if any(x.get('episode')==job['episode'] for x in self.jobs):
+                tokens={job['episode'],legacy_episode(r[0],title,description,start+shift)}
+                if any(x.get('episode') in tokens for x in self.jobs):
                     note.set_text('This episode is already scheduled.');return
             if job['end']<=time.time():note.set_text('This programme has ended.');return
             if job['repeat'] and job['end']>advance(job)['start']:note.set_text('The padded recording overlaps its next repeat.');return
             clashes=[x for x in self.jobs if conflict(job,x)]
             if self.capture and (not self.capture['end'] or self.capture['end']>job['start']):
                 note.set_text('The current recording overlaps. Stop it first or choose another programme.');return
-            def commit():
-                for x in clashes:
-                    if x in self.jobs:self.jobs.remove(x)
+            def commit(replace=False):
+                for x in (clashes if replace else []):
+                    if x in self.jobs:self.cancel_schedule(x)
                 if series.get_active():
+                    job['series']=True
                     rules=[x for x in self.read('series',[]) if (x['key'],x['title'])!=(r[0],title)]
-                    rules.append(dict(key=r[0],title=title,lead=60*before.get_value_as_int(),tail=60*after.get_value_as_int()))
+                    rules.append(dict(key=r[0],title=title,priority=job['priority'],lead=60*before.get_value_as_int(),tail=60*after.get_value_as_int()))
                     self.write('series',rules);self.series_due=0
                 self.jobs.append(job);self.write('record_schedule',self.jobs);d.close()
                 self.announce('Recording scheduled',title+'  ·  '+clock(job['start']))
+            warnings=[]
+            if self.playing and self.playing[0]!=job['key']:warnings.append('This will switch away from the current channel if still playing.')
+            if self.pending_job and self.pending_job[0]['end']>job['start']:
+                note.set_text('Another recording is starting. Review the calendar.');return
+            if forecast(self,r[0],job['end']-job['start'])[1]:warnings.append('Estimated size exceeds available space or quota. Recording may stop early.')
             if clashes:
-                warning,w=self.dialog('Recording conflict',440)
-                add(w,multiline('One recorder is available. Replace these schedules, including repeats?'),
-                    multiline('\n'.join(clock(x['start'])+'  '+x['title'] for x in clashes)),
-                    add(box(False,8),button('Keep existing',warning.close),button('Replace',lambda:(warning.close(),commit()))))
-                warning.present()
+                warnings.append('One recorder is available. Keep both to use priorities, or replace all overlapping schedules including repeats.')
+                warnings.extend(clock(x['start'])+'  '+x['title']+' · '+PRIORITIES[x.get('priority',1)] for x in clashes[:6])
+            if warnings:
+                warning,w=self.dialog('Recording conflict' if clashes else 'Review recording',545)
+                buttons=add(box(False,8),button('Cancel',warning.close))
+                if clashes:buttons.append(button('Replace schedules',lambda:(warning.close(),commit(True))))
+                buttons.append(button('Keep both' if clashes else 'Schedule anyway',lambda:(warning.close(),commit()),'primary'))
+                add(w,multiline('\n'.join(warnings)),buttons);warning.present()
             else:commit()
         add(p,label(title,'channel',True),label(clock(start)+' – '+clock(end),'live'),target,repeat,series,
             add(box(False,8),label('Minutes before','',True),before,label('After','',True),after),
-            note,button('Schedule',save,'primary'))
+            add(box(False,8),label('Priority','',True),priority),estimate,note,button('Schedule',save,'primary'))
         d.present()
 
     def recordings(self):
-        d,p=self.dialog('Recordings',730,590)
+        d,p=self.dialog('Recordings',860,610)
         mode=Gtk.DropDown.new_from_strings(['Library','Unwatched','Watched','Schedule'])
         folder=label(str(self.rec_dir),'muted',True)
         items=box(True,8);status=label(self.space(),'live',True)
         def cancel(job):
             if job in self.jobs:
-                self.jobs.remove(job);self.write('record_schedule',self.jobs)
+                self.cancel_schedule(job)
             draw()
         def protect(item):
             item['protected']=not item.get('protected')
@@ -371,7 +424,7 @@ class Recorder:
             clear(items);view=mode.get_selected()
             if view==3:
                 for job in sorted(self.jobs,key=lambda j:j['start']):
-                    detail=f"{clock(job['start'])} – {clock(job['end'])}   ·   {REPEATS[job['repeat']]}"
+                    detail=f"{PRIORITIES[job.get('priority',1)]}   ·   {clock(job['start'])} – {clock(job['end'])}   ·   {REPEATS[job['repeat']]}"
                     items.append(add(box(False,10),add(box(True,4),label(job['title'],'channel',True),
                         label(job['channel'],'live',True),label(detail,'muted',True)),button('Cancel schedule',lambda j=job:cancel(j))))
                 if not self.jobs:items.append(multiline('Open a programme in the TV guide and choose Schedule recording.'))
@@ -401,7 +454,7 @@ class Recorder:
                 line.append(card);items.append(line)
             if not items.get_first_child():items.append(multiline('No recordings here yet. Choose ● Rec during playback or schedule a programme in the TV guide.'))
         mode.connect('notify::selected',draw)
-        add(p,add(box(False,10),mode,status,button('Storage & series',self.storage_settings),button('Refresh',draw)),scroll(items),
+        add(p,add(box(False,10),mode,status,button('Calendar & conflicts',self.calendar_dialog),button('Storage & series',self.storage_settings),button('Refresh',draw)),scroll(items),
             add(box(False,8),folder,button('Choose folder',lambda:self.choose_directory(folder)),button('Close',d.close)))
         draw();d.present()
 

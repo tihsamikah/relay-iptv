@@ -86,7 +86,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.side=style(box(True),'side');self.side.set_size_request(184,-1)
         inner=box(True,6,14);self.side.append(inner)
         mark=Gtk.Image.new_from_file(str(HERE/'relay.svg'));mark.set_pixel_size(36)
-        brand=add(box(False,10),mark,label('Relay','brand',True),label('1.0 α4','muted'))
+        brand=add(box(False,10),mark,label('Relay','brand',True),label('1.0 α5','muted'))
         brand.set_margin_bottom(3);inner.append(brand)
         for name,icon in [('All channels','▦'),('Favourites','★'),('Recent','◷')]:
             b=button('',lambda n=name:self.choose(n),'nav')
@@ -195,7 +195,9 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.init_desktop()
         self.library()
         if not self.loaded:
-            if (DEFAULT/'channels.m3u').is_file():
+            from welcome import first_run
+            if first_run(self):self.sources_dialog(welcome=True)
+            elif (DEFAULT/'channels.m3u').is_file():
                 jobs=[('channels',str(DEFAULT/'channels.m3u'))]
                 if (DEFAULT/'guide.xml').is_file():jobs.append(('guide',str(DEFAULT/'guide.xml')))
                 self.load(jobs)
@@ -216,7 +218,12 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         if text.startswith(('Blocked','Stream stopped','Could not start','OpenGL unavailable','Could not initialise')):
             self.event(text.split("  ·")[0]);later(self.failed,self.request,text)
     def failed(self,request,text):
-        if request==self.request:self.stop();self.detail.set_text(text)
+        if request==self.request:
+            if self.pending_job and request==self.pending_job[2]:
+                job=self.pending_job[0];self.pending_job=None
+                if text.startswith('Blocked') or not self.retry_job(job,text):
+                    self.announce('Recording missed',job['title']+' · '+text)
+            self.stop();self.detail.set_text(text)
     def sidebar_changed(self,paned,*_):
         width=paned.get_position()
         if self.side.get_visible() and width>=184 and width<paned.get_width()-100:

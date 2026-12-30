@@ -91,6 +91,8 @@ class Preferences:
         page('Recordings','Scheduled recordings need Relay running and the computer awake. Padding applies to new schedules.')
         option('pad_before','Minutes before',(0,60,1))
         option('pad_after','Minutes after',(0,60,1))
+        option('rec_retries','Scheduled recording retries (0 disables)',(0,5,1))
+        option('rec_delay','Seconds between attempts',(5,300,5))
         folder=label(str(self.rec_dir),'muted',True)
         add(body,folder,button('Choose folder',lambda:self.choose_directory(folder)),button('Library and schedule',self.recordings))
         page('Timeshift','RAM only. The available rewind range depends on the stream bitrate, keyframes and memory limit. Changes apply on the next stream load.')
@@ -131,7 +133,7 @@ class Preferences:
         body.append(button('Automatic backups',self.backup_settings))
         page('Health')
         add(body,button('Resources and stability',self.resources),button('Recording storage and series',self.storage_settings))
-        page('About','Relay IPTV 1.0.0 Alpha 4   ·   GTK 4, FFmpeg and libmpv')
+        page('About','Relay IPTV 1.0.0 Alpha 5   ·   GTK 4, FFmpeg and libmpv')
         def save():
             old_days=self.prefs['guide_days']
             for key,w in fields.items():
@@ -147,7 +149,7 @@ class Preferences:
             self.nav_settings();self.update(self.page,True);d.close()
             if old_days!=self.prefs['guide_days']:self.rebuild(kinds=['guide'])
             else:self.schedule()
-        add(panel,add(box(False,8),label('Relay   /   1.0 Alpha 4','muted',True),button('Cancel',d.close),button('Save changes',save,'primary')))
+        add(panel,add(box(False,8),label('Relay   /   1.0 Alpha 5','muted',True),button('Cancel',d.close),button('Save changes',save,'primary')))
         d.present()
     def manage(self,row=None):
         d,panel=self.dialog('Add to group' if row else 'Manage groups',520,570)

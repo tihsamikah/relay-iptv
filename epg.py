@@ -144,6 +144,9 @@ def coverage(now):
     import catalog
     if not (lib.ROOT/'channels.db').exists():return []
     with closing(lib.db('settings')) as c:
+        import json
+        prefs=dict(c.execute("select key,value from prefs where key in ('preferred_country','rank_language')"))
+        defaults=[json.loads(prefs.get(k,'""')) for k in ('preferred_country','rank_language')]
         feeds=catalog.read(c)
         refs=[f['ref'] for f in feeds if f['kind']=='guide']
         external_refs={f['ref'] for f in feeds if f.get('external') or (f['kind']=='guide' and f['ref']!=refs[0] and not f['ref'].startswith('xc:'))}
@@ -207,7 +210,7 @@ def coverage(now):
             if len(known)==1:
                 suggestion=next(iter(known));confidence='Prior approval'
             elif choices or related:
-                hints=set(re.findall(r'\w+',(' '.join([country,lang,g])).casefold()))
+                hints=set(re.findall(r'\w+',(' '.join([country or defaults[0],lang or defaults[1],g])).casefold()))
                 def score(s):
                     return (s.casefold()==orig.casefold(),s in related,len(tags.get(s,set())&hints))
                 ranked=sorted(choices|related,key=lambda s:(score(s),s),reverse=True)

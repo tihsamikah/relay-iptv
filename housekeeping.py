@@ -1,5 +1,5 @@
 """Local recording and backup policies. Playback never opens a second stream."""
-import hashlib
+import hashlib,re
 import shutil
 import time
 from contextlib import closing
@@ -14,9 +14,21 @@ import portable
 GIB=1024**3
 
 
-def episode(key,title,description,start):
+def legacy_episode(key,title,description,start):
     identity=' '.join(description.casefold().split()) or str(int(start))
     return hashlib.sha256(f'{key}\0{title.casefold()}\0{identity}'.encode()).hexdigest()
+
+
+def episode(key,title,description,start):
+    # XMLTV episode-num precedes the subtitle and synopsis in the guide.
+    text=' '.join(description.casefold().split())
+    first=text.partition(' · ')[0]
+    number=re.fullmatch(r's(?:eason)?\s*(\d+)\s*e(?:pisode)?\s*(\d+)',first)
+    if number:
+        text='s%de%d'%tuple(map(int,number.groups()))
+    elif re.fullmatch(r'(?:\d+(?:/\d+)?\s*\.\s*){1,2}(?:\d+(?:/\d+)?)?|\d+|ep\d+\.\d+',first):
+        text=first.replace(' ','')
+    return legacy_episode(key,' '.join(title.split()),text,start)
 
 
 def inventory(archive,folder,prefs,now):
@@ -93,10 +105,12 @@ class Housekeeping:
             background(run)
 
     def scan_series(self,now):
-        from recorder import conflict
+        from planner import conflict
         rules=self.read('series',[])
         if not rules or not (ROOT/'guide.db').exists():return
-        seen={x.get('episode') for x in [*self.jobs,*self.archive] if x.get('status','Saved')=='Saved'}
+        seen={x.get('episode') for x in [*self.jobs,*self.archive] if x.get('status','Saved') in ('Recording','Finalising','Saved')}
+        skipped=self.read('skipped_episodes',[])
+        seen.update(k for k in skipped if isinstance(k,str))
         count=missed=0
         with closing(db('guide')) as guide:
             for rule in rules:
@@ -105,14 +119,14 @@ class Housekeeping:
                 for title,start,end,desc,category,art in epg.resolve(guide,self.state,row[0],row[3],now,32503680000):
                     if start<=now or title.casefold()!=rule['title'].casefold():continue
                     token=episode(row[0],title,desc,start)
-                    if token in seen:continue
+                    if token in seen or legacy_episode(row[0],title,desc,start) in seen:continue
                     job=dict(key=row[0],channel=row[1],title=title,description=desc,art=art,
-                             start=start-rule['lead'],end=end+rule['tail'],repeat=0,episode=token)
+                             start=start-rule['lead'],end=end+rule['tail'],repeat=0,episode=token,priority=rule.get('priority',1),series=True)
                     if any(conflict(job,x) for x in self.jobs):
-                        missed+=1;continue
+                        missed+=1
                     self.jobs.append(job);seen.add(token);count+=1
         if count:self.write('record_schedule',self.jobs)
-        if count or missed:self.log_notice('Series scan',f'{count} scheduled · {missed} conflicts skipped')
+        if count or missed:self.log_notice('Series scan',f'{count} scheduled · {missed} conflicts in calendar')
 
     def storage_settings(self):
         d,p=self.dialog('Recording storage',560,510)
