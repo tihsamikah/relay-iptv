@@ -16,8 +16,8 @@ def indicator():
     menu=Gtk.Menu()
     heading=Gtk.MenuItem(label='Relay IPTV')
     heading.set_sensitive(False);menu.append(heading)
-    for action,title in [('show','Open Relay'),('hide','Minimise to tray'),('pause','Pause / resume'),
-                         ('mute','Mute / unmute'),('record','Recording controls'),('library','Recordings'),('quit','Quit Relay')]:
+    for action,title in [('show','Open Relay IPTV'),('hide','Minimise to tray'),('pause','Pause / resume'),
+                         ('mute','Mute / unmute'),('record','Recording controls'),('library','Recordings'),('quit','Quit Relay IPTV')]:
         item=Gtk.MenuItem(label=title)
         item.connect('activate',lambda _,key=action:print(key,flush=True));menu.append(item)
     menu.show_all();icon.set_menu(menu);icon.set_status(AI.IndicatorStatus.ACTIVE)

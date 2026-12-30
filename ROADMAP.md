@@ -1,6 +1,6 @@
 # Relay IPTV desktop roadmap
 
-**v1.0.0 Beta 2 is available for testing.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
+**v1.0.0 RC1 is available for testing.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
 
 The starting point is [v0.9.0](https://github.com/tihsamikah/relay-iptv/tree/v0.9.0), with libmpv and FFmpeg for playback and 47 automated tests passing at release. The checklist below includes enhancements to existing features and checks to repeat before release.
 
@@ -20,6 +20,17 @@ Alpha 1 checks used muted local video on KDE Wayland. The desktop reported an ac
 | RC1 | Integration tests, upgrade rehearsal and extended playback testing |
 | v1.0 stable | Release after reviewing the acceptance results and resolving blockers |
 
+## RC1 verification
+
+- [x] Add per-source guide coverage, early refresh with a cooldown and manual-source protection.
+- [x] Show offline upgrade notes once, including skipped versions, and defer during playback or recording.
+- [x] Improve dropdown, tooltip and selected count contrast. Show Relay IPTV in the sidebar.
+- [x] Verify Library and provider navigation with active filters and uninterrupted playback.
+- [x] Exercise pause, seek, Go Live, refresh, recording interruption, recovery and RAM-only caching with a local test stream.
+- [x] Repeat 500 loopback handoffs and the synthetic library benchmark. At 500,000 channels the selective query median was 20.6 ms, with 0.49 ms for the unfiltered first page and 0.57 ms for a group.
+- [ ] Complete the real 8–24 hour viewing run, including physical desktop idle behaviour and sustained memory use. Simulated clock tests only verify the counters.
+- [ ] Complete the Arch VirtualBox checks for Beta 2 to RC1 upgrade, playback, timeshift, recording, backup, restore and removal. Beta 2 previously passed clean installation, setup, credentials, playlist import, guide import and theme checks in the guest.
+
 ## Beta 2 fixes and checks
 
 - [x] **Recording calendar** — In the Light theme, the date grid stays black. Match the grid, headings, navigation and selected date to the active theme. Check the TV guide date picker too, and verify Light, Dark and OLED.
@@ -27,7 +38,7 @@ Alpha 1 checks used muted local video on KDE Wayland. The desktop reported an ac
 
 Beta 2 checks used generated data and a local transport stream. With 500,000 channels, the median selective query took 18.18 ms (Beta 1 took 53.78 ms) and the first unfiltered page took 0.44 ms (previously 1.07 ms). These are database timings from one machine. Group queries remained under 0.5 ms. The loopback check completed 500 connection handoffs. A forced disconnect preserved a playable partial recording and playback resumed. Refresh preserved the current stream, group, search and scroll position.
 
-Before RC1, run the 8–24 hour viewing test in the README, check desktop idle behaviour and review memory after the RAM buffer fills. Keep the transparent guide overlay for v1.1.
+Before stable release, run the 8–24 hour viewing test in the README, check desktop idle behaviour and review memory after the RAM buffer fills. Keep the transparent guide overlay for v1.1.
 
 ## Desktop and privacy commitments
 

@@ -64,6 +64,9 @@ class Preferences:
         body=None
         page('General','Automatic refresh runs while Relay is open. Set the interval to zero to turn it off.')
         body.append(button('Provider refresh schedules',self.providers))
+        smart=Gtk.CheckButton(label='Refresh scheduled guides early below 3 hours of coverage',active=self.read('smart_epg',True))
+        news=Gtk.CheckButton(label='Show What’s New after updates',active=self.read('show_news',True))
+        add(body,smart,news)
         page('Sidebar')
         for key,title in [('nav_sources','Providers'),('nav_recent','Recent channels'),('nav_fav','Favourites'),('nav_tools','Library tools')]:option(key,title)
         body.append(button('Recent searches and notifications',self.activity))
@@ -75,7 +78,7 @@ class Preferences:
         option('tray','KDE system tray')
         option('hide_close','Close to tray when available')
         startup=Gtk.Switch(active=self.startup_file().exists())
-        body.append(add(box(False,10),label('Launch Relay at login','',True),startup))
+        body.append(add(box(False,10),label('Launch Relay IPTV at login','',True),startup))
         body.append(button('Minimise to tray',lambda:(d.close(),self.hide_to_tray())))
         page('Appearance')
         option('theme','Theme',['Dark','OLED black','Light'])
@@ -164,6 +167,8 @@ class Preferences:
             button('Check for updates',lambda:self.help_centre(3)),
             Gtk.LinkButton(uri=release.PROJECT,label='Private GitHub repository'))
         def save():
+            self.write('smart_epg',smart.get_active())
+            self.write('show_news',news.get_active())
             old_days=self.prefs['guide_days']
             for key,w in fields.items():
                 self.prefs[key]=(w.get_selected() if isinstance(w,Gtk.DropDown) else
@@ -178,7 +183,7 @@ class Preferences:
             self.nav_settings();self.update(self.page,True);d.close()
             if old_days!=self.prefs['guide_days']:self.rebuild(kinds=['guide'])
             else:self.schedule()
-        add(panel,add(box(False,8),label('Relay   /   '+release.DISPLAY,'muted',True),button('Cancel',d.close),button('Save changes',save,'primary')))
+        add(panel,add(box(False,8),label('Relay IPTV   /   '+release.DISPLAY,'muted',True),button('Cancel',d.close),button('Save changes',save,'primary')))
         d.present()
     def manage(self,row=None):
         d,panel=self.dialog('Add to group' if row else 'Manage groups',520,570)

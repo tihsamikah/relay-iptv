@@ -250,7 +250,7 @@ class Organiser:
             portable.restore(self.state,data)
             import catalog
             from controls import restore_bindings
-            self.feeds=catalog.read(self.state);self.scope=None;self.sync_feeds()
+            self.feeds=catalog.read(self.state);self.scope=None;self.sync_feeds();self.scan_coverage()
             self.jobs=self.read('record_schedule',[])
             self.starred=set(self.read('starred',[]))
             self.bindings=restore_bindings(self.read('bindings',{}))

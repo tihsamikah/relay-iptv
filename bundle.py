@@ -8,7 +8,7 @@ import catalog
 import library
 
 FIELDS='kind ref name enabled hours icon colour priority shift profile alerts hide groups'.split()
-PREFS='series record_schedule starred preferred_country rank_language bindings groups_open providers_open size compact_size mini_size list_width guide_width maximized'.split()
+PREFS='show_news smart_epg series record_schedule starred preferred_country rank_language bindings groups_open providers_open size compact_size mini_size list_width guide_width maximized'.split()
 
 
 def digest(data):
@@ -75,7 +75,7 @@ def validate(extra):
     for k,v in p.items():
         if k.endswith('_size') or k=='size':require(len(v)==2 and all(number(x,1,30000) for x in v))
         elif k.endswith('_width'):require(number(v,0,30000))
-        elif k.endswith('_open') or k=='maximized':require(type(v)==bool)
+        elif k.endswith('_open') or k in ('maximized','show_news','smart_epg'):require(type(v)==bool)
         elif k=='bindings':require(isinstance(v,dict) and all(string(x) and x for x in v.values()))
         elif k in ('rank_language','preferred_country'):require(string(v))
         elif k=='starred':require(isinstance(v,list) and all(string(x) for x in v))

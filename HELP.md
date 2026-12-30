@@ -9,6 +9,15 @@ Open Providers → Limits. A single-stream account must release the previous con
 ## Audio, decoder or a black screen
 Check mute and the selected audio track. Try Software decoding under Settings → Playback to isolate a driver issue. Health check lists MPV backends separately from the active decoder. A listed backend alone does not prove hardware decoding is in use.
 
+## The guide ends after the current programme
+Open Providers → XMLTV guides. Check the primary source’s remaining coverage and click Refresh on that source if necessary. A secondary source can have more days of data without matching your channels. Set a nonzero refresh interval under Manage to allow automatic downloads while Relay IPTV is running. Settings → General controls early refreshes. A failed download retains the last good guide. If the guide is still short after a successful download, review station assignments and provider coverage.
+
+## Returning to the channel list
+Click Library at the top of the list to clear both searches and return to all providers. Click the provider name to clear the filters within that provider. Playback continues.
+
+## Where did the update notes go?
+Choose Help → Release history. The offline popup waits during playback or recording. Enable it for future upgrades in Settings → General.
+
 ## Missing channels or EPG listings
 Check the selected provider and clear the search and filters. Review hidden groups and channels in Playlist tools. Open Providers → Guide coverage and inspect expired schedules. Right-click a channel → Assign EPG to check station and time corrections. External XMLTV imports are optional.
 

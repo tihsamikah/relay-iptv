@@ -66,9 +66,41 @@ def bootstrap(c,prefs):
     return feeds
 
 
-def due(feeds,now):
-    return [(f['kind'],f['path']) for f in feeds if f['enabled'] and f['hours']
-            and now-f.get('attempt',0)>1800 and now-metadata(f)[1]>=f['hours']*3600]
+LOW_GUIDE=3*3600
+EARLY_COOLDOWN=2*3600
+
+
+def guide_horizon(feed):
+    """Median last stop across stations with listings at import, before time correction."""
+    path=cache(feed)
+    if not path.exists():return None
+    with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True)) as c:
+        loaded=c.execute('select loaded from info').fetchone()[0]
+        ends=[r[0] for r in c.execute('select max(stop) as finish from epg group by id having max(stop)>? order by finish',
+                                        (loaded-feed['shift']*60,))]
+    # Lower median avoids a few long events masking an exhausted source.
+    return loaded,ends[(len(ends)-1)//2] if ends else 0
+
+
+def remaining(feed,horizons,now,loaded):
+    sample=horizons.get(feed['ref'])
+    if not sample or sample[0]!=loaded:return None
+    return max(0,int(sample[1]+feed['shift']*60-now))
+
+
+def due(feeds,now,horizons=None):
+    jobs=[]
+    for f in feeds:
+        if not f['enabled'] or not f['hours']:continue
+        guide=f['kind']=='guide'
+        attempt=f.get('attempt',0)
+        if now-attempt<(3600 if guide else 1800):continue
+        loaded=metadata(f)[1]
+        scheduled=now-loaded>=f['hours']*3600
+        left=remaining(f,horizons or {},now,loaded) if guide else None
+        early=(left is not None and left<=LOW_GUIDE and now-max(loaded,attempt)>=EARLY_COOLDOWN)
+        if scheduled or early:jobs.append((f['kind'],f['path']))
+    return jobs
 
 
 def source_map(keys):

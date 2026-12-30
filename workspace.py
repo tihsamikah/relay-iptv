@@ -119,6 +119,13 @@ class Workspace:
             if now-s['start']>=s['hours']*3600:self.end_soak()
         return True
 
+    def start_soak(self,hours):
+        if self.soak or hours not in (1,4,8,24):return
+        self.soak=dict(start=time.monotonic(),base=self.rss,peak=self.rss,active=0,
+                       cache_samples=0,disk_cache_samples=0,idle_gaps=0,hours=hours,
+                       incidents=self.incidents,recovered=self.player.recovered_total,
+                       peak_cpu=self.cpu,peak_streams=int(bool(self.player.pipe)))
+
     def end_soak(self):
         if not self.soak:return
         s=self.soak;self.soak=None
@@ -152,9 +159,7 @@ class Workspace:
         def toggle():
             if self.soak:self.end_soak()
             elif not self.playing:status.set_text('Start playback first.');return
-            else:self.soak=dict(start=time.monotonic(),base=self.rss,peak=self.rss,active=0,cache_samples=0,disk_cache_samples=0,idle_gaps=0,
-                                hours=(1,4,8,24)[interval.get_selected()],incidents=self.incidents,
-                                recovered=self.player.recovered_total,peak_cpu=self.cpu,peak_streams=int(bool(self.player.pipe)))
+            else:self.start_soak((1,4,8,24)[interval.get_selected()])
             update()
         run=button('Start test',toggle)
         add(p,rows,label('PLAYBACK STABILITY','cap'),multiline('Measures normal viewing once per second. No additional streams are opened.'),
@@ -171,6 +176,7 @@ class Workspace:
             run.set_label('Finish test' if self.soak else 'Start test')
             interval.set_sensitive(not self.soak)
             run.set_sensitive(bool(self.playing or self.soak))
+            if self.soak:interval.set_selected((1,4,8,24).index(self.soak['hours']))
             status.set_text(self.soak_text(self.soak) if self.soak else self.read('last_soak','Start playback to begin.'))
             return True
         d.present();update();GLib.timeout_add_seconds(1,update)

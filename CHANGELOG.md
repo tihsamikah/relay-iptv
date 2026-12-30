@@ -1,5 +1,18 @@
 # Relay IPTV changelog
 
+## 1.0.0-rc.1
+
+New features
+- See typical remaining coverage for each guide. Scheduled guides can refresh early when fewer than three hours remain.
+- Read changes since your previous release in this offline window. Find the full history under Help.
+
+Improvements
+- Click Library or a provider in the channel heading to clear filters and browse without leaving playback.
+- The sidebar now shows the full Relay IPTV name and version.
+
+Fixes
+- Improved dropdown hover colours, tooltip contrast and selected group counts across themes.
+
 ## 1.0.0-beta.2
 
 - Matched calendars, popovers and dropdowns to Light, Dark and OLED themes.

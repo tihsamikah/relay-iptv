@@ -19,6 +19,27 @@ class Providers:
         self.scope=self.read('scope')
         self.sync_feeds()
         self.provider_cards=None
+        self.horizons={}
+        self.coverage_serial=0
+        self.warned_coverage=set()
+
+    def scan_coverage(self):
+        self.coverage_serial+=1
+        serial=self.coverage_serial
+        feeds=[dict(f) for f in self.feeds if f['kind']=='guide']
+        def apply(results):
+            if serial!=self.coverage_serial:return
+            self.horizons=results
+            self.warned_coverage.intersection_update((ref,r[0]) for ref,r in results.items() if r)
+            if self.provider_cards:self.paint_cards()
+            self.schedule()
+        def scan():
+            results={}
+            for feed in feeds:
+                try:results[feed['ref']]=catalog.guide_horizon(feed)
+                except (sqlite3.Error,OSError,TypeError):continue
+            later(apply,results)
+        background(scan)
 
     def sync_feeds(self):
         self.playlists={f['ref']:f for f in self.feeds if f['kind']=='channels'}
@@ -27,9 +48,17 @@ class Providers:
             self.scope=None;self.write('scope',None)
         if hasattr(self,'provider_list'):self.draw_providers()
 
+    def follow_crumb(self,widget,uri):
+        if uri in ('library','provider'):
+            self.choose_provider(self.scope if uri=='provider' else None)
+        return True
+
     def choose_provider(self,ref):
+        if not self.loaded:return
         self.scope=ref;self.write('scope',ref)
-        self.library(True);self.choose('All channels')
+        self.filter.set_text('');self.gstart=0
+        self.draw_providers()
+        self.library(True,reset=True)
 
     def draw_providers(self):
         clear(self.provider_list)
@@ -54,7 +83,19 @@ class Providers:
         if self.busy:return
         self.maintenance()
         if getattr(self,'editing_playlist',False):return
-        jobs=catalog.due(self.feeds,time.time())
+        now=time.time()
+        for f in self.feeds:
+            if f['kind']!='guide' or not f['enabled']:continue
+            sample=self.horizons.get(f['ref'])
+            if not sample:continue
+            token=(f['ref'],sample[0])
+            left=catalog.remaining(f,self.horizons,now,sample[0])
+            if left<=catalog.LOW_GUIDE and token not in self.warned_coverage:
+                self.warned_coverage.add(token)
+                message=f"{f['name']} · Typical coverage remaining {left//3600}h {left%3600//60:02}m"
+                self.log_notice('Low EPG coverage',message)
+                self.notice.set_text(message)
+        jobs=catalog.due(self.feeds,now,self.horizons if self.read('smart_epg',True) else {})
         if jobs:self.load(jobs)
 
     def load(self,jobs,login=None):
@@ -72,6 +113,11 @@ class Providers:
             if self.provider_cards:self.provider_progress.set_text(message)
         def finish(message,ok):
             self.busy=False;self.sources.set_sensitive(True)
+            if not ok and jobs:
+                # Publication failures roll back the catalog, including attempt
+                # times. Keep a session cooldown even when the disk is full.
+                for feed in self.feeds:
+                    if (feed['kind'],feed['path']) in jobs:feed['attempt']=time.time()
             if ok:
                 self.feeds=current;self.sync_feeds()
                 if jobs and all(kind=='guide' for kind,_ in jobs) and self.loaded:
@@ -80,6 +126,7 @@ class Providers:
                 else:
                     self.read_groups();self.library(True)
                 self.next_guide=0;self.series_due=0
+                if 'guide' in kinds or any(k=='guide' for k,_ in (jobs or [])):self.scan_coverage()
                 if jobs and message.startswith('Refresh complete') and self.change_counts and any(k=='channels' for k,_ in jobs):
                     self.announce('Playlist updated','  ·  '.join(f'{v:,} {k.lower()}' for k,v in self.change_counts.items()))
             self.refresh.set_sensitive(self.loaded)
@@ -135,9 +182,13 @@ class Providers:
                 past=f.get('retention',-1)
                 period='global' if past<0 else f'{past} d' if past else 'all'
                 available='No cache'
-                if t:
-                    with contextlib.closing(sqlite3.connect(catalog.cache(f))) as c:
-                        available='Available' if c.execute('select 1 from epg where stop>? limit 1',(time.time()-f['shift']*60,)).fetchone() else 'Expired'
+                left=catalog.remaining(f,self.horizons,time.time(),t)
+                if t:available='Imported'
+                if left is not None:
+                    low=left<=catalog.LOW_GUIDE
+                    text=f"Typical coverage remaining   ·   {left//3600}h {left%3600//60:02}m"
+                    if low:text+='   ·   Low coverage' if left else '   ·   Check listings'
+                    body.append(label(text,'editor-error' if low else 'live'))
                 count=f.get('downloads',1 if t else 0)
                 unit='download' if f['path'].startswith(('xc:','https://','http://')) else 'import'
                 body.append(label(f"{available}   ·   {f['shift']:+} min   ·   History {period}   ·   {count} {unit}"+('s' if count!=1 else ''),'muted',True))

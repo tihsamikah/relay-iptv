@@ -18,7 +18,7 @@ def topics(name,query):
         body=re.sub(r'\[([^]]+)\]\([^)]+\)',r'\1',body)
         for token in ('**','`'):body=body.replace(token,'')
         if all(word in (heading+' '+body).casefold() for word in query.casefold().split()):
-            yield heading,body.strip().replace('\n- ','\n• ').removeprefix('- ')
+            yield heading,re.sub(r'(?m)^- ','• ',body.strip())
 
 
 def inspect_local(folder):
@@ -64,7 +64,47 @@ def release_status(app):
             else 'Up to date · checked '+time.strftime('%d %b  %H:%M',time.localtime(record['time'])))
 
 
+def new_releases(previous,current,sections):
+    start=release.version_key(previous)
+    end=release.version_key(current)
+    if not start or not end or start>=end:return []
+    return [(v,text) for v,text in sections if release.version_key(v) and start<release.version_key(v)<=end]
+
+
 class Support:
+    def whats_new(self):
+        previous=self.read('news_seen','')
+        if previous==release.VERSION:return False
+        if not previous or not self.read('show_news',True):
+            self.write('news_seen',release.VERSION)
+            return False
+        if (not self.win.is_active() or self.playing or self.busy or self.capture
+                or self.local_active or self.pending_job or self.resolving
+                or any(job['start']<=time.time()+120 for job in self.jobs)):
+            return True
+        entries=new_releases(previous,release.VERSION,topics('CHANGELOG.md',''))
+        if entries:
+            d,p=self.dialog('What’s New in Relay IPTV',650,520,size_key='whats-new')
+            d.set_modal(False)
+            d.set_destroy_with_parent(True)
+            body=box(True,9)
+            for v,text in entries:
+                body.append(label(release.DISPLAY if v==release.VERSION else v,'live'))
+                for line in text.splitlines():
+                    if line.strip():
+                        item=Gtk.Label(label=line.strip(),xalign=0,wrap=True)
+                        if not line.startswith('•'):style(item,'cap')
+                        body.append(item)
+            disable=Gtk.CheckButton(label='Don’t show after updates')
+            disable.connect('toggled',lambda w:self.write('show_news',not w.get_active()))
+            def history():
+                d.close();self.help_centre(2)
+            ok=button('Got it',d.close,'primary')
+            add(p,scroll(body),disable,add(box(False,8),button('View full changelog',history),label('','',True),ok))
+            d.set_default_widget(ok);d.present();ok.grab_focus()
+        self.write('news_seen',release.VERSION)
+        return False
+
     def initial_update(self):
         self.periodic_update()
         return False

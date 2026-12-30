@@ -80,6 +80,22 @@ class Browse:
         button.compact,button.quick {{padding:2px 4px;}}
         .title {{font-size:{round(25*scale)}px;}} .cap {{font-size:{round(11*scale)}px;}}
         .muted,.num {{font-size:{round(12*scale)}px;}}'''
+        css+=f'''
+        .brand {{font-size:19px;}}
+        .title link,.title link:visited {{color:{ink};text-decoration-line:none;}}
+        .title link:hover,.title link:focus {{color:{accent if self.prefs['theme']==2 else '#b8aaff'};text-decoration-line:underline;}}
+        tooltip,tooltip.background,tooltip label {{background:#11141c;color:#fff;}}
+        tooltip.background {{padding:6px 9px;border:1px solid #505875;border-radius:8px;}}
+        button.nav.active,button.nav.active:hover,button.nav.active:focus {{background:{accent};color:white;}}
+        button.nav.active label,button.nav.active .num,button.nav.active .play {{color:white;}}
+        dropdown > button > box > stack,dropdown > button stack > row,
+        dropdown > button stack > row:hover,dropdown > button stack > row:selected,
+        dropdown > button stack > row label,dropdown > button stack > listitem {{
+            background:transparent;color:inherit;border:none;box-shadow:none;}}
+        dropdown > button:hover {{background:shade({surface},{.93 if self.prefs['theme']==2 else 1.5});color:{ink};}}
+        dropdown > button:checked,dropdown > button:checked label {{background:{accent};color:white;}}
+        dropdown > button:focus-visible {{outline:2px solid {accent};outline-offset:-2px;}}
+        '''
         self.css_extra.load_from_string(css)
 
     def changes_dialog(self):

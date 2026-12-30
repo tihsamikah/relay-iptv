@@ -4,7 +4,7 @@ os.umask(0o077)
 import gi
 gi.require_version('Gtk','4.0')
 from gi.repository import Gtk,Gdk,GLib,Gio
-import sys,queue
+import sys,queue,release
 from library import *
 from widgets import *
 from preferences import Preferences,defaults
@@ -43,6 +43,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.started=time.monotonic();self.cpu_time=self.started;self.cpu_last=time.process_time()
         self.launch_ms=self.query_ms=self.incidents=self.series_due=0
         self.compact=False;self.soak=None
+        self.test_hours=os.environ.pop('RELAY_STABILITY_HOURS','')
         self.mode='All channels';self.group=None;self.page=0;self.version=0;self.groups=[]
         self.playing=None;self.busy=False;self.loaded=False;self.pending=queue.Queue()
         self.state=settings();self.buttons={};self.request=0;self.last_try=0
@@ -81,7 +82,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.side=style(box(True),'side');self.side.set_size_request(184,-1)
         inner=box(True,6,14);self.side.append(inner)
         mark=Gtk.Image.new_from_file(str(HERE/'relay.svg'));mark.set_pixel_size(36)
-        brand=add(box(False,10),mark,label('Relay','brand',True),label('1.0 β2','muted'))
+        brand=add(box(False,8),mark,add(box(True,0),label('Relay IPTV','brand'),label(release.DISPLAY,'muted')))
         brand.set_margin_bottom(3);inner.append(brand)
         for name,icon in [('All channels','▦'),('Favourites','★'),('Recent','◷')]:
             b=button('',lambda n=name:self.choose(n),'nav')
@@ -104,6 +105,8 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.nav_settings()
         self.main=style(box(True,9,16),'main');self.main.set_hexpand(True)
         self.heading=label('All channels','title',True)
+        self.heading.connect('activate-link',self.follow_crumb)
+        self.heading.set_single_line_mode(True)
         self.summary=label('','muted',True)
         self.refresh=button('↻  Refresh',self.reload,'','Reload the saved playlist and guide')
         self.sources=button('Providers',self.providers,'primary')
@@ -208,7 +211,9 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
                 with contextlib.closing(db('guide')) as c:
                     if not epg.modern(c):kinds.append('guide')
             if kinds:self.rebuild(kinds=kinds)
+        self.scan_coverage()
         later(self.schedule)
+        GLib.timeout_add_seconds(3,self.whats_new)
         GLib.timeout_add_seconds(30,self.initial_update)
         GLib.timeout_add_seconds(1800,self.periodic_update)
     def status(self,text):
@@ -271,9 +276,10 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         if self.loaded and self.prefs['remember']:self.write('session',self.session())
         self.write('options',self.prefs)
         return True
-    def library(self,refresh=False):
+    def library(self,refresh=False,reset=False):
         self.switch_account()
         saved=self.session() if refresh and self.loaded else self.saved
+        if reset:saved={}
         data=info('channels')
         self.loaded=bool(data)
         self.refresh.set_sensitive(self.loaded and not self.busy)
@@ -330,8 +336,12 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         for n,b in self.buttons.items():
             if mode==n:style(b,'active')
             else:b.remove_css_class('active')
-        crumb=self.enabled[self.scope]['name'] if self.scope else 'Library'
-        self.heading.set_text(crumb+'  ›  '+(self.named(mode,g) if g else mode))
+        parts=['<a href="library">Library</a>']
+        if self.scope:
+            provider=GLib.markup_escape_text(self.enabled[self.scope]['name'])
+            parts.append(f'<a href="provider">{provider}</a>')
+        parts.append(GLib.markup_escape_text(self.named(mode,g) if g else mode))
+        self.heading.set_markup('  ›  '.join(parts))
         self.heading.set_tooltip_text(self.heading.get_text())
         # Switching groups only changes the highlight. Refreshes rebuild labels.
         if self.restore or not getattr(self,'group_buttons',None):
@@ -581,6 +591,9 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         else:self.update(self.page,True)
     def stream_opened(self):
         if not self.playing:return
+        if self.test_hours in ('8','24') and not self.player.quiet:
+            self.start_soak(int(self.test_hours))
+            self.test_hours=''
         if self.last and self.last!=self.playing[0]:self.prior=self.last
         self.last=self.playing[0]
         if self.prefs['remember']:

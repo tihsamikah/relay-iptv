@@ -44,12 +44,23 @@ def snapshot(include_app=True):
     return folder
 
 
+def mark_version():
+    # Keep the last actually seen release across skipped upgrades. Beta builds
+    # wrote the installation marker but did not yet track release notes.
+    previous=MARK.read_text().strip() if MARK.exists() else ''
+    if previous and previous!=VERSION and (ROOT/'settings.db').is_file():
+        with closing(sqlite3.connect(ROOT/'settings.db')) as c,c:
+            if c.execute("select 1 from sqlite_master where name='prefs'").fetchone():
+                c.execute("insert or ignore into prefs values('news_seen',?)",(json.dumps(previous),))
+    MARK.write_text(VERSION)
+
+
 def before_start():
     # Pacman never manipulates personal files. Snapshot on first launch before migrations.
     if HERE not in (ROOT/'app',Path('/usr/lib/relay-iptv')):return
     if MARK.exists() and MARK.read_text()==VERSION:return
     if (ROOT/'settings.db').exists():snapshot(False)
-    MARK.write_text(VERSION)
+    mark_version()
 
 
 def launcher():
@@ -99,7 +110,7 @@ def install():
         import library,portable
         with closing(library.settings()) as c:portable.read_backup(portable.automatic(c,'before-upgrade'))
     swap(HERE)
-    verify(ROOT);MARK.write_text(VERSION)
+    verify(ROOT);mark_version()
 
 
 def restore(folder,data_only=False):
