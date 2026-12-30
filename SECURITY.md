@@ -2,7 +2,7 @@
 
 ## Report privately
 
-For this private repository, contact the owner through your existing private project channel. If GitHub shows **Security → Report a vulnerability**, you can use it for a confidential report. If neither route is available, request a private contact method without describing the vulnerability. Keep sensitive details out of issues, pull requests and commit messages.
+Use **Security → Report a vulnerability** on GitHub if available. Otherwise, request a private contact method without describing the vulnerability. Keep sensitive details out of issues, pull requests and commit messages.
 
 Include the release, affected component, impact and minimal steps using invented data. Never submit a live account, playlist, recording or database. The maintainer should confirm the issue on an isolated profile, add a regression test and coordinate publication of the fix with the reporter.
 

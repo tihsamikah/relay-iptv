@@ -1,5 +1,9 @@
 # Relay IPTV v1.0.0 Stable
 
+Relay IPTV is a Linux desktop player for Arch Linux and CachyOS. Bring your own authorised M3U or Xtream Codes source. No subscriptions, channels or guide data are included.
+
+[Installation](#arch-linux-and-cachyos) · [Troubleshooting](HELP.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+
 Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG-TS channels in the main window. It uses libmpv for rendering, FFmpeg for timestamp correction and curl for the stream connection. It uses the first video track and passes through compatible audio and subtitle tracks. HLS playlists, DRM, catch-up and on-demand libraries are outside this version’s playback support.
 
 ## Developer documentation
@@ -28,7 +32,7 @@ Relay IPTV is free software under the GNU General Public License, version 3 or a
 
 - Open **?** beside Settings or press **Ctrl+F1** for searchable offline help, troubleshooting, release notes and updates. **F1** opens keyboard shortcuts. Use **Shift+F10** or the Menu key on a focused channel for its context menu.
 - **Settings → About** shows the version, build and installation type. Management windows remember their size. The full guide and playlist editor also remember maximisation. KDE controls placement on Wayland.
-- **Help → Updates** offers Stable only or Stable and prereleases. Checks use the private GitHub repository’s version tags. Existing Git credentials or an authenticated GitHub CLI are required. Automatic notifications default to off. When enabled, Relay checks at most daily while idle. Review release notes before installing. Updates are always manual.
+- **Help → Updates** offers Stable only or Stable and prereleases. Checks read public GitHub version tags. No GitHub account is required. Automatic notifications default to off. When enabled, Relay checks at most daily while idle. Review release notes before installing. Updates are always manual.
 - **Settings → Health → Run application health check** inspects the local installation, hardware and playback state, connection policy, screensaver inhibition, database integrity, recording folder and latest built-in backup. No video stream is opened and the update row shows the last cached result.
 - **Diagnostics → Stability test** records local measurements for 1, 4, 8 or 24 hours. Export report saves numeric samples, peak usage, interruption and recovery counts, recognised event types and tool versions. It excludes credentials, URLs, channel names and raw command output.
 

@@ -1,6 +1,6 @@
 # Relay IPTV desktop roadmap
 
-**v1.0.0 Stable is a private release** for Arch Linux and CachyOS with KDE Plasma on Wayland. It retains the RC3 playback engine and data formats.
+**v1.0.0 Stable** is available for Arch Linux and CachyOS with KDE Plasma on Wayland. It retains the RC3 playback engine and data formats.
 
 ## Remaining validation for 1.0
 
@@ -64,7 +64,7 @@ Beta 2 checks used generated data and a local transport stream. With 500,000 cha
 
 - Keep playback buffering and timeshift in RAM. Only explicit recordings and clip exports save video. Settings, guide data, library indexes and backups may persist locally.
 - Respect the provider limit, defaulting to one stream. Use measurements from ordinary viewing. Never open extra streams to probe quality or populate previews.
-- Keep the GitHub repository private. Keep credentials local and match channels locally without uploading playlists.
+- Keep credentials local and match channels locally without uploading playlists.
 - Keep external guides and update checks optional. Avoid unnecessary network services, remote control servers, mobile companion apps, mandatory cloud accounts, telemetry and advertising.
 
 ## 1. Channel Versions 2.0
@@ -152,7 +152,7 @@ The v0.9 migration handled 53,936 channels, 33,337 visible channels and 286,389 
 ## 8. Native Arch packaging and updates
 
 - [x] Supply a PKGBUILD and installable Arch package with dependency handling, KDE menu entry and application icon. Retain the installation script.
-- [x] Show version information and release notes in the app. Offer optional update notifications from the private GitHub repository.
+- [x] Show version information and release notes in the app. Offer optional update notifications from GitHub.
 - [x] Back up configuration before upgrades and provide a tested rollback path.
 - [x] Support clean uninstallation with a separate choice about removing personal data.
 
@@ -215,6 +215,10 @@ These are planned checks. Record actual results and outstanding issues during RC
 | Upgrade from v0.9 | Preserve preferences, library edits, favourites, schedules and connection limits |
 
 ## After v1.0
+
+**Next release · Switch visibility**
+
+- [ ] Give off switches a clearly visible track and border in the Light theme. Keep the thumb distinct at both ends and use the accent colour when on. Check Settings → Recovery and other switches in Light, Dark and OLED before interaction, on hover and with keyboard focus.
 
 | Proposed release | Direction |
 | --- | --- |

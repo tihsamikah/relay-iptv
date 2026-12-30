@@ -8,7 +8,7 @@ url='https://github.com/tihsamikah/relay-iptv'
 license=('GPL-3.0-or-later')
 depends=(python python-gobject python-cairo gtk4 gdk-pixbuf2 curl ffmpeg mpv libepoxy libsecret libnotify git systemd)
 makedepends=(gcc pkgconf)
-optdepends=('github-cli: private update checks with gh auth' 'libayatana-appindicator: system tray' 'gtk3: system tray' 'npm: optional local EPG generation')
+optdepends=('libayatana-appindicator: system tray' 'gtk3: system tray' 'npm: optional local EPG generation')
 source=()
 sha256sums=()
 

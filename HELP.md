@@ -33,8 +33,8 @@ Open Recordings → Calendar & conflicts and check priorities, padding and quota
 ## Display dims during playback
 Check Application health while video is playing. Inhibition should be active while watching. It is released on pause, stop or exit. Relay does not change your permanent desktop power settings.
 
-## Updates and private GitHub access
-Checks are optional. Choose Stable only or Stable and prereleases under Help → Updates. Sign in with GitHub CLI using gh auth login, or configure your private repository access in Git. Relay reads version tags and release notes. It never downloads an installer in the background. Review the notes, quit Relay including the tray, then upgrade using your existing install method.
+## Updates from GitHub
+Checks are optional. Choose Stable only or Stable and prereleases under Help → Updates. Public update checks require Git and internet access. No GitHub login is needed. Relay reads version tags and release notes. It never downloads an installer in the background. Review the notes, quit Relay including the tray, then upgrade using your existing install method.
 
 ## Arch installation and removal
 Run makepkg -s in the trusted source checkout and install the resulting local package using sudo pacman -U followed by its filename. Use relay-iptv --backup before a package upgrade. To switch from a script install, close Relay and run python manage_install.py --uninstall from the source tree first. This keeps settings. Remove the system package with sudo pacman -R relay-iptv. Remove a login autostart entry in Settings → Desktop before uninstalling.

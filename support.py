@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Help, optional private release notifications and local health checks."""
+"""Help, optional release notifications and local health checks."""
 from contextlib import closing
 import re,sqlite3,shutil,tempfile,time
 from gi.repository import Gtk,GLib
@@ -151,7 +151,7 @@ class Support:
             notify=Gtk.CheckButton(label='Notify me of updates when idle',active=self.read('notify_updates',False))
             status=label(release_status(self),'live',True)
             notes=multiline('')
-            link=Gtk.LinkButton(uri=release.PROJECT,label='Open private repository')
+            link=Gtk.LinkButton(uri=release.PROJECT,label='Open GitHub repository')
             def refresh(message):
                 status.set_text(message)
                 saved=self.read('release_result',{})
@@ -160,7 +160,7 @@ class Support:
                 newer=bool(tag and release.version_key(tag)>release.version_key(release.VERSION))
                 notes.set_text((saved.get('notes') or 'Read the release notes on GitHub.') if newer else '')
                 link.set_uri(release.PROJECT+('/tree/'+tag if newer else ''))
-                link.set_label('Review '+tag+' on GitHub' if newer else 'Open private repository')
+                link.set_label('Review '+tag+' on GitHub' if newer else 'Open GitHub repository')
             def choose(*_):
                 self.write('preview_updates',bool(channel.get_selected()))
                 self.write('notify_updates',notify.get_active())
@@ -169,7 +169,7 @@ class Support:
                 status.set_text('Checking GitHub…');self.check_version(refresh)
             channel.connect('notify::selected',choose);notify.connect('toggled',choose)
             refresh(status.get_text())
-            add(body,label('Relay IPTV '+release.DISPLAY,'title'),multiline('Checks the private repository using your Git or GitHub CLI login. Optional checks run at most daily while idle. Relay never installs updates automatically.'),
+            add(body,label('Relay IPTV '+release.DISPLAY,'title'),multiline('Checks public release tags using Git. Optional checks run at most daily while idle. Relay never installs updates automatically.'),
                 add(box(False,10),channel,notify),add(box(False,8),button('Check now',check,'primary'),status),
                 notes,link,multiline('Quit Relay before upgrading. Pacman users can install a trusted package with pacman -U. Script users can run ./install.sh from the reviewed release. See Troubleshooting for rollback steps.'))
         def draw(*_):

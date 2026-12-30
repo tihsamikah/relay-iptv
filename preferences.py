@@ -168,7 +168,7 @@ class Preferences:
             button('Troubleshooting',lambda:self.help_centre(1)),
             button('Release history',lambda:self.help_centre(2)),
             button('Check for updates',lambda:self.help_centre(3)),
-            Gtk.LinkButton(uri=release.PROJECT,label='Private GitHub repository'))
+            Gtk.LinkButton(uri=release.PROJECT,label='GitHub repository'))
         def save():
             self.write('smart_epg',smart.get_active())
             self.write('show_news',news.get_active())
