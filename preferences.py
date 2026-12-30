@@ -1,5 +1,6 @@
 import json
 from tuning import DEFAULTS
+import release
 from widgets import *
 
 defaults=DEFAULTS|dict(recover=True,stall=15,buffer=10,hours=24,hardware=True,logos=True,
@@ -14,10 +15,27 @@ class Preferences:
         if self.read(key,object())==value:return
         self.state.execute('insert or replace into prefs values(?,?)',(key,json.dumps(value)))
         self.state.commit()
-    def dialog(self,title,width=490,height=0):
+    def dialog(self,title,width=490,height=0,*,size_key=None):
         d=Gtk.Window(application=self,title=title,transient_for=self.get_active_window() or self.win,modal=True,default_width=width)
         b=box(True,10,20)
-        if height:d.set_default_size(width,height)
+        if height:
+            sizes=self.read('dialog_sizes',{})
+            key=size_key or title
+            saved=sizes.get(key,[width,height])
+            if self.read('dialog_max',{}).get(key,key in ('TV guide','Playlist editor')):d.maximize()
+            d.set_default_size(*saved)
+            def remember(*_):
+                maximized=self.read('dialog_max',{})
+                maximized[key]=d.is_maximized()
+                self.write('dialog_max',maximized)
+                if d.is_maximized() or d.is_fullscreen():return
+                size=list(d.get_default_size())
+                if min(size)>0:
+                    current=self.read('dialog_sizes',{})
+                    current[key]=size
+                    self.write('dialog_sizes',current)
+            d.connect('close-request',remember)
+        d.set_resizable(True)
         d.set_child(b)
         b.append(label(title,'title'))
         return d,b
@@ -132,8 +150,19 @@ class Preferences:
             page(name,desc);body.append(button(title,fn))
         body.append(button('Automatic backups',self.backup_settings))
         page('Health')
+        body.append(button('Run application health check',self.health_check,'primary'))
         add(body,button('Resources and stability',self.resources),button('Recording storage and series',self.storage_settings))
-        page('About','Relay IPTV 1.0.0 Alpha 5   ·   GTK 4, FFmpeg and libmpv')
+        page('About')
+        logo=Gtk.Image.new_from_file(str(release.HERE/'relay.svg'));logo.set_pixel_size(58)
+        method='Arch package' if str(release.HERE)=='/usr/lib/relay-iptv' else 'Per-user installation' if release.HERE.name=='app' else 'Source build'
+        add(body,add(box(False,15),logo,add(box(True,4),label('Relay IPTV','title'),
+                label(release.DISPLAY+'    ·    '+method,'live',True))),
+            label('Build '+release.VERSION+'    /    GTK 4 · FFmpeg · libmpv','muted',True),
+            button('Help and user guide',self.help_centre,'primary'),
+            button('Troubleshooting',lambda:self.help_centre(1)),
+            button('Release history',lambda:self.help_centre(2)),
+            button('Check for updates',lambda:self.help_centre(3)),
+            Gtk.LinkButton(uri=release.PROJECT,label='Private GitHub repository'))
         def save():
             old_days=self.prefs['guide_days']
             for key,w in fields.items():
@@ -149,7 +178,7 @@ class Preferences:
             self.nav_settings();self.update(self.page,True);d.close()
             if old_days!=self.prefs['guide_days']:self.rebuild(kinds=['guide'])
             else:self.schedule()
-        add(panel,add(box(False,8),label('Relay   /   1.0 Alpha 5','muted',True),button('Cancel',d.close),button('Save changes',save,'primary')))
+        add(panel,add(box(False,8),label('Relay   /   '+release.DISPLAY,'muted',True),button('Cancel',d.close),button('Save changes',save,'primary')))
         d.present()
     def manage(self,row=None):
         d,panel=self.dialog('Add to group' if row else 'Manage groups',520,570)

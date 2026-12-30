@@ -104,6 +104,8 @@ class Workspace:
         if self.soak:
             s=self.soak
             s['peak']=max(s['peak'],used)
+            s['peak_cpu']=max(s['peak_cpu'],self.cpu)
+            s['peak_streams']=max(s['peak_streams'],int(bool(self.player.pipe)))
             if self.player.pipe and not self.player.paused and self.player.text('paused-for-cache')!='yes':s['active']+=1
             if now-s['start']>=s['hours']*3600:self.end_soak()
         return True
@@ -112,11 +114,18 @@ class Workspace:
         if not self.soak:return
         s=self.soak;self.soak=None
         self.write('last_soak',self.soak_text(s))
+        self.write('stability_metrics',self.soak_metrics(s))
         self.log_notice('Stability test',self.read('last_soak'))
+
+    def soak_metrics(self,s):
+        return dict(elapsed_s=round(time.monotonic()-s['start']),active_s=s['active'],
+                    interruptions=self.incidents-s['incidents'],reconnects=self.player.recovered_total-s['recovered'],
+                    peak_rss_mib=round(s['peak'],1),peak_cpu_percent=round(s['peak_cpu'],1),peak_local_streams=s['peak_streams'])
 
     def soak_text(self,s):
         return (f"{duration(time.monotonic()-s['start'])} elapsed   ·   ~{s['active']} s active   ·   "
-                f"{self.incidents-s['incidents']} interruptions\n"
+                f"{self.incidents-s['incidents']} interruptions   ·   {self.player.recovered_total-s['recovered']} reconnects\n"
+                f"Peak CPU {s['peak_cpu']:.1f}%   ·   Peak local streams {s['peak_streams']}\n"
                 f"Memory {s['base']:.0f} → {self.rss:.0f} MiB   ·   peak {s['peak']:.0f} MiB")
 
     def resources(self):
@@ -131,7 +140,8 @@ class Workspace:
             if self.soak:self.end_soak()
             elif not self.playing:status.set_text('Start playback first.');return
             else:self.soak=dict(start=time.monotonic(),base=self.rss,peak=self.rss,active=0,
-                                hours=(1,4,8,24)[interval.get_selected()],incidents=self.incidents)
+                                hours=(1,4,8,24)[interval.get_selected()],incidents=self.incidents,
+                                recovered=self.player.recovered_total,peak_cpu=self.cpu,peak_streams=int(bool(self.player.pipe)))
             update()
         run=button('Start test',toggle)
         add(p,rows,label('PLAYBACK STABILITY','cap'),multiline('Measures normal viewing once per second. No additional streams are opened.'),

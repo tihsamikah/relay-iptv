@@ -78,3 +78,9 @@ button.rec:hover {background:#6b263a;}
 .editor-line:hover {background:alpha(#9986ff,.08);}
 .editor-error {color:#ffab8f;font-weight:bold;}
 .epg-line {border-bottom:1px solid alpha(#8187a8,.20);}
+/* Keep scroll gutters and keyboard focus visible in management windows. */
+stacksidebar row {padding:6px 12px;margin:2px 4px;}
+button:focus-visible, row:focus-visible {outline:2px solid #9986ff;outline-offset:-2px;}
+popover contents {padding:8px;border-radius:12px;}
+popover button.flat {padding:7px 12px;}
+.recordcard {padding:14px;}

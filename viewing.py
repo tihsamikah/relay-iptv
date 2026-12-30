@@ -58,7 +58,7 @@ class Viewing:
             propagate_natural_height=True,max_content_height=540),'hud','information')
         self.stats.set_child(panel)
         self.stats.set_halign(Gtk.Align.END);self.stats.set_valign(Gtk.Align.START)
-        self.stats.set_margin_top(14);self.stats.set_margin_end(14)
+        self.stats.set_margin_top(14);self.stats.set_margin_end(18);panel.set_margin_end(8)
         self.stats.set_size_request(322,-1)
         heading=label('STREAM INFORMATION     /     I','cap')
         self.stats_title=heading;heading.set_margin_bottom(6);panel.append(heading)
@@ -93,7 +93,8 @@ class Viewing:
         self.info_panel.set_spacing(3 if available<750 else 6)
         for _,_,area in self.info_graphs:area.set_content_height(30 if available<750 else 42)
         self.stats.set_max_content_height(max(80,available))
-        self.stats.set_size_request(min(350,max(160,self.screen.get_width()-36)),-1)
+        width=round(350*self.prefs['scale']/100)
+        self.stats.set_size_request(min(width,max(160,self.screen.get_width()-36)),-1)
 
     def motion(self,ctl,x,y):
         if self.pointer!=(x,y):

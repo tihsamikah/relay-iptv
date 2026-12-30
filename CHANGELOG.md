@@ -1,5 +1,12 @@
 # Relay IPTV changelog
 
+## 1.0.0-beta.1
+
+- Added a native Arch package and per-user upgrade, backup, rollback and removal tools.
+- Added opt-in private GitHub checks, release history and searchable offline help.
+- Added application health checks and expanded private diagnostics and stability reports.
+- Improved keyboard access, window size recall, focus indicators and theme contrast.
+
 ## 1.0.0-alpha.5
 
 - Added a recording calendar, conflict review, schedule priorities, bitrate estimates and live channel warnings.

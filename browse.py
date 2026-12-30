@@ -45,6 +45,7 @@ class Browse:
             separator,paned > separator {background:#d4daea;}
             .side,.footer,.recordcard {border-color:#d4daea;}
             .initial {background:#e3e7fc;color:#493e89;}
+            .recordcard {background:#ffffff;}
             .editor-error,.recording {color:#ac3244;}
             scrollbar slider {background:#959db3;} spinbutton text {color:#20294a;}
             .side,.footer {background:#eef1fa;color:#19233a;}
@@ -180,7 +181,9 @@ class Browse:
             menu.popdown();later(fn,row)
         for name,fn in [('Play',self.play),('Channel versions',self.versions),('Assign EPG',self.listings),('Alternative streams',self.alternatives),
                         ('Favourite lists',self.fav_menu),('Channel number',self.set_number),('Channel logo',self.logo_manager),('Select',self.mark),('Add to group',self.manage),('Hide / show',lambda item:self.hide_item('Channel',item[0],item[1]))]:
-            panel.append(button(name,lambda action=fn:run(action),'flat'))
+            item=button(name,lambda action=fn:run(action),'flat')
+            item.set_tooltip_text(name+' · '+row[1])
+            panel.append(item)
         menu.connect('closed',lambda w:w.unparent() if w.get_parent() else None)
         menu.set_child(panel);menu.popup()
 

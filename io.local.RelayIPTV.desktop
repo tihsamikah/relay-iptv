@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Relay IPTV
+Comment=Browse IPTV channels and play with MPV
+Exec=relay-iptv
+Icon=io.local.RelayIPTV
+Terminal=false
+Categories=AudioVideo;Video;Player;TV;
+Keywords=TV;M3U;IPTV;MPV;

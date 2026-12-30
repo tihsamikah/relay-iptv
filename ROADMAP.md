@@ -1,6 +1,6 @@
 # Relay IPTV desktop roadmap
 
-**v1.0.0 Alpha 5 is available for testing.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
+**v1.0.0 Beta 1 is available for testing.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
 
 The starting point is [v0.9.0](https://github.com/tihsamikah/relay-iptv/tree/v0.9.0), with libmpv and FFmpeg for playback and 47 automated tests passing at release. The checklist below includes enhancements to existing features and checks to repeat before release.
 
@@ -110,10 +110,10 @@ The v0.9 migration handled 53,936 channels, 33,337 visible channels and 286,389 
 
 ## 8. Native Arch packaging and updates
 
-- [ ] Supply a PKGBUILD and installable Arch package with dependency handling, KDE menu entry and application icon. Retain the installation script.
-- [ ] Show version information and release notes in the app. Offer optional update notifications from the private GitHub repository.
-- [ ] Back up configuration before upgrades and provide a tested rollback path.
-- [ ] Support clean uninstallation with a separate choice about removing personal data.
+- [x] Supply a PKGBUILD and installable Arch package with dependency handling, KDE menu entry and application icon. Retain the installation script.
+- [x] Show version information and release notes in the app. Offer optional update notifications from the private GitHub repository.
+- [x] Back up configuration before upgrades and provide a tested rollback path.
+- [x] Support clean uninstallation with a separate choice about removing personal data.
 
 ## 9. Interface refinement
 
@@ -132,10 +132,10 @@ The v0.9 migration handled 53,936 channels, 33,337 visible channels and 286,389 
 
 ### Desktop consistency
 
-- [ ] Standardise margins, padding, icons, button sizes and scrollbar clearance. Review high-DPI scaling and ultrawide layouts.
-- [ ] Make management windows resizable and remember dimensions and positions where the desktop supports them.
-- [ ] Improve keyboard navigation, context menus, tooltips and the stream information overlay.
-- [ ] Redesign About and add integrated help, usage documentation and troubleshooting.
+- [x] Standardise margins, padding, icons, button sizes and scrollbar clearance. Review high-DPI scaling and ultrawide layouts.
+- [x] Make management windows resizable and remember dimensions and positions where the desktop supports them.
+- [x] Improve keyboard navigation, context menus, tooltips and the stream information overlay.
+- [x] Redesign About and add integrated help, usage documentation and troubleshooting.
 
 ## 10. Stability, diagnostics and release testing
 
@@ -147,9 +147,11 @@ The v0.9 migration handled 53,936 channels, 33,337 visible channels and 286,389 
 
 ### Diagnostics
 
-- [ ] Improve CPU, memory, RAM buffer, decoder and active connection reporting.
-- [ ] Track interruptions and reconnects in extended stability reports.
-- [ ] Verify that exported diagnostics automatically redact provider credentials and stream addresses.
+- [x] Improve CPU, memory, RAM buffer, decoder and active connection reporting.
+- [x] Track interruptions and reconnects in extended stability reports.
+- [x] Verify that exported diagnostics automatically redact provider credentials and stream addresses.
+
+- [x] Add a local application health check without opening a video connection.
 
 ### Release acceptance targets
 

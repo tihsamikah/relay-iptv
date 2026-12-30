@@ -134,7 +134,7 @@ class Schedule:
         self.window.connect('close-request',self.close)
         self.window.connect('notify::is-active',lambda *_:self.load(self.page,True) if self.window.is_active() else None)
         self.timer=GLib.timeout_add_seconds(30,self.tick)
-        self.window.maximize();self.window.present();self.load(0)
+        self.window.present();self.load(0)
 
     def close(self,*_):
         self.closed=True;GLib.source_remove(self.timer)
@@ -195,6 +195,8 @@ class Schedule:
             sid,_=insights.remap(self.app.state,key,orig)
             channel=fixed(button('',lambda r=row:self.watch(r),'flat'))
             channel.set_child(add(box(True,3),label(name,'channel',True),label(g,'muted',True)))
+            channel.get_child().get_first_child().set_max_width_chars(1)
+            channel.get_child().get_last_child().set_max_width_chars(1)
             channel.set_tooltip_text(name+' · Play channel')
             entries=shows.get(key,[])
             def detail(entry,r=row,s=sid):

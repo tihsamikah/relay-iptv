@@ -33,10 +33,11 @@ from tray import Desktop
 from cinema import Cinema
 from browse import Browse
 from editor import Editor
+from support import Support
 from tvguide import Guide,indicators
 HERE=Path(__file__).resolve().parent
 
-class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cinema,Desktop,Favourites,Recorder,Channels,Controls,Quality,Preferences,Sources,Connections,Organiser,Viewing,Studio,Diagnostics,Guide,Station,Browse,Editor):
+class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cinema,Desktop,Favourites,Recorder,Channels,Controls,Quality,Preferences,Sources,Connections,Organiser,Viewing,Studio,Diagnostics,Guide,Station,Browse,Editor,Support):
     def __init__(self):
         super().__init__(application_id='io.local.RelayIPTV')
         self.started=time.monotonic();self.cpu_time=self.started;self.cpu_last=time.process_time()
@@ -86,7 +87,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.side=style(box(True),'side');self.side.set_size_request(184,-1)
         inner=box(True,6,14);self.side.append(inner)
         mark=Gtk.Image.new_from_file(str(HERE/'relay.svg'));mark.set_pixel_size(36)
-        brand=add(box(False,10),mark,label('Relay','brand',True),label('1.0 α5','muted'))
+        brand=add(box(False,10),mark,label('Relay','brand',True),label('1.0 β1','muted'))
         brand.set_margin_bottom(3);inner.append(brand)
         for name,icon in [('All channels','▦'),('Favourites','★'),('Recent','◷')]:
             b=button('',lambda n=name:self.choose(n),'nav')
@@ -105,7 +106,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         add(inner,self.filter,self.gscroll,
             add(box(False,4),self.meter,button('↻',self.monitor,'flat','Check provider connections')),
             add(box(False,4),button('Recordings',self.recordings),button('Health',self.health_dialog)),
-            self.nav_tools,add(box(False,4),button('⚙   Settings',self.options),button('↘',self.hide_to_tray,'','Minimise to tray')))
+            self.nav_tools,add(box(False,4),button('⚙   Settings',self.options),button('?',self.help_centre,'','Search help and check for updates'),button('↘',self.hide_to_tray,'','Minimise to tray')))
         self.nav_settings()
         self.main=style(box(True,9,16),'main');self.main.set_hexpand(True)
         self.heading=label('All channels','title',True)
@@ -213,6 +214,8 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
                     if not epg.modern(c):kinds.append('guide')
             if kinds:self.rebuild(kinds=kinds)
         later(self.schedule)
+        GLib.timeout_add_seconds(30,self.initial_update)
+        GLib.timeout_add_seconds(1800,self.periodic_update)
     def status(self,text):
         self.detail.set_text(text)
         if text.startswith(('Blocked','Stream stopped','Could not start','OpenGL unavailable','Could not initialise')):
@@ -377,7 +380,8 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         if self.guide:
             self.clock.set_text(time.strftime('%a %d %b',time.localtime(start)))
             while w:=self.axis.get_first_child():self.axis.remove(w)
-            axis=label('  CHANNEL','cap');axis.set_size_request(212,-1)
+            channel_width=max(200,min(round(255*self.prefs['scale']/100),self.view.get_width()//3))
+            axis=label('  CHANNEL','cap');axis.set_size_request(channel_width+12,-1)
             add(self.axis,axis,timeline(start,span=self.prefs['interval']*240,light=self.prefs['theme']==2))
         if not self.launch_ms:self.launch_ms=(time.monotonic()-self.started)*1000
         if rows and self.rendered_term:
@@ -410,7 +414,8 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
             if self.prefs['logos'] and not self.compact:channel.append(self.channel_logo(k,logo,name,artwork))
             titles=add(box(True,2),text,desc);channel.append(titles)
             if self.guide:
-                channel.set_size_request(200,-1);channel.set_hexpand(False)
+                text.set_max_width_chars(1);desc.set_max_width_chars(1)
+                channel.set_size_request(channel_width,-1);channel.set_hexpand(False)
                 channel.set_overflow(Gtk.Overflow.HIDDEN)
                 def details(entry,r=row):
                     sid,_=insights.remap(self.state,r[0],r[3])
@@ -624,4 +629,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
             keep_above(os.getpid(),False)
         self.snapshot();self.request+=1;self.player.stop();self.sync_idle(True)
         return False
-if __name__=='__main__':sys.exit(Relay().run(sys.argv))
+if __name__=='__main__':
+    from manage_install import before_start
+    before_start()
+    sys.exit(Relay().run(sys.argv))

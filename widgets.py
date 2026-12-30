@@ -21,13 +21,15 @@ def button(s,fn,cls='',tip=''):
     w=style(Gtk.Button(label=s,valign=Gtk.Align.CENTER),cls)
     w.connect('clicked',lambda *_:fn())
     if tip:w.set_tooltip_text(tip)
+    elif s in ('‹','›','✎','↻','★','☆','×'):
+        w.set_tooltip_text({'‹':'Previous','›':'Next','✎':'Edit','↻':'Refresh','★':'Remove favourite','☆':'Add favourite','×':'Close'}[s])
     return w
 def add(b,*items):
     for w in items:b.append(w)
     return b
 def scroll(w):
     s=Gtk.ScrolledWindow(overlay_scrolling=False,vexpand=True,hscrollbar_policy=Gtk.PolicyType.NEVER)
-    w.set_margin_end(10)
+    w.set_margin_end(14)
     s.set_child(w)
     return s
 def later(fn,*args):

@@ -109,7 +109,7 @@ class PlaylistWindow:
         self.action.connect('notify::selected',self.change_action)
         self.keep.connect('toggled',self.adjust)
         self.regex.connect('toggled',self.adjust)
-        self.window.maximize();self.window.present()
+        self.window.present()
         self.reload()
 
     def closed(self,*_):

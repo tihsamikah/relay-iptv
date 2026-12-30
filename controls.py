@@ -3,7 +3,7 @@ from gi.repository import Gtk,Gdk,GLib
 from widgets import add,box,button,label,scroll,style
 
 KEYS={
- 'General':{'Shortcuts':'F1','Settings':'<Control>comma','Find channels':'<Control>f','Select page':'<Control>a','Mute':'m'},
+ 'General':{'Shortcuts':'F1','Help':'<Control>F1','Settings':'<Control>comma','Find channels':'<Control>f','Select page':'<Control>a','Mute':'m'},
  'Playback':{'Record':'<Control>r','Browse full screen':'b','Sleep timer':'<Control>t','Pause / resume':'space','Restart stream':'r','Stream information':'i','Full screen':'f',
              'Picture in picture':'p','Previous channel':'l','TV guide':'g'},
  'Timeshift':{'Rewind':'j','Forward':'k','Go live':'End'},
@@ -88,6 +88,12 @@ class Controls:
         value=combo(key,state)
         name=next((k for k,v in self.bindings.items() if v==value),None)
         if name=='Shortcuts':self.shortcuts();return True
+        if name=='Help':self.help_centre();return True
+        if key==Gdk.KEY_Menu or (key==Gdk.KEY_F10 and state&Gdk.ModifierType.SHIFT_MASK):
+            focus=self.win.get_focus()
+            line=focus.get_ancestor(Gtk.ListBoxRow) if focus else None
+            if line and hasattr(line,'data_row'):
+                self.context_menu(line,line.data_row,24,line.get_height()//2);return True
         if isinstance(self.win.get_focus(),Gtk.Editable):return False
         if key==Gdk.KEY_Escape and self.mark_mode:self.select_toggle();return True
         if name=='Select page' and self.rows and not (self.full or self.mini):

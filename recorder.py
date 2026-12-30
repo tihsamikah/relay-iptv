@@ -462,7 +462,7 @@ class Recorder(Planner):
         path=Path(item['path'])
         if not path.is_file():return
         if self.local_window:return self.local_window.present()
-        d,p=self.dialog(item['title'],900,610)
+        d,p=self.dialog(item['title'],900,610,size_key='Local recording')
         self.local_window=d
         self.player.set('mute','yes')
         status=label('Opening…','muted',True)

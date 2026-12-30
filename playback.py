@@ -77,7 +77,7 @@ class Player:
         self.area.connect('render',self.render)
         self.area.add_tick_callback(self.frame)
         self.handle=None;self.url=None;self.pipe=None;self.paused=False
-        self.retries=0;self.wait_until=0;self.draws=0;self.frames=0;self.target=prefs["buffer"]
+        self.recovered_total=0;self.retries=0;self.wait_until=0;self.draws=0;self.frames=0;self.target=prefs["buffer"]
         GLib.timeout_add(1000,self.tick)
     def realize(self,area):
         area.make_current()
@@ -245,7 +245,7 @@ class Player:
                 self.interrupt(reason,now);return True
             if self.healthy==2 and self.retries and not self.resumed:
                 self.note(f'Playback resumed on attempt {self.retries}  ·  target {self.target}s')
-                self.resumed=True
+                self.resumed=True;self.recovered_total+=1
             self.audio_at_stall=None
             self.previous=pos;self.last_move=now;self.healthy+=1
             self.tune(True)

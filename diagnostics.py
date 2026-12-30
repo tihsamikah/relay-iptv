@@ -1,5 +1,6 @@
 """Bounded local telemetry. Reports contain only typed samples and fixed event names."""
-import json
+import json,math
+from release import VERSION
 import re
 import subprocess
 import time
@@ -32,14 +33,20 @@ def probe():
     return fields
 
 
-def export(path,fields,history,events):
+def numeric(values,allowed):
+    return {k:v for k,v in values.items() if k in allowed and type(v) in (float,int) and math.isfinite(v)}
+
+
+def export(path,fields,history,events,live=None,stability=None):
     # Never serialize raw subprocess output, provider text, settings or exceptions.
     versions={}
     for key in ('mpv','ffmpeg'):
         match=re.match(key+r' (?:version )?[vn]?(\d+(?:\.\d+)+)',fields.get(key,''))
         if match:versions[key]=match[1]
     with private_file(path) as out:
-        json.dump(dict(relay='1.0.0-alpha.5',versions=versions,
+        json.dump(dict(relay=VERSION,versions=versions,
+            live=numeric(live or {},{'cpu_percent','rss_mib','cache_mib','budget_mib','local_streams','provider_limit','reported_streams','interruptions','reconnects'}),
+            stability=numeric(stability or {},{'elapsed_s','active_s','interruptions','reconnects','peak_rss_mib','peak_cpu_percent','peak_local_streams'}),
             columns=['buffer_seconds','bitrate_mbps','dropped_frames'],
             samples=[[float(a),float(b),int(c)] for a,b,c in history],
             events=[[int(t),e] for t,e in events if e in EVENTS]),out,indent=2,allow_nan=False)
@@ -55,10 +62,12 @@ class Diagnostics:
             caption=label('','channel',True);area=Gtk.DrawingArea(content_height=height)
             def plot(w,cr,width,height,index=i):
                 values=[s[index] for s in self.history]
-                cr.set_source_rgb(.11,.13,.19);cr.paint()
+                light=self.prefs['theme']==2 and height>=50
+                cr.set_source_rgb(*((.9,.92,.97) if light else (.11,.13,.19)));cr.paint()
                 if not values:return
                 scale=max(.01,max(values))
-                cr.set_source_rgb(*[(.45,.89,.78),(.65,.55,1),(1,.69,.44)][index])
+                colors=[(.02,.43,.38),(.34,.24,.78),(.72,.32,.04)] if light else [(.45,.89,.78),(.65,.55,1),(1,.69,.44)]
+                cr.set_source_rgb(*colors[index])
                 cr.set_line_width(2)
                 for x,v in enumerate(values):
                     cr.line_to(x*width/max(30,len(values)-1),height-3-v*(height-6)/scale)
@@ -84,16 +93,35 @@ class Diagnostics:
         background(lambda:later(loaded,probe()))
         current=label('','live');body.append(current)
         memory=label('','muted');body.append(memory)
+        metrics={}
+        readings=label('','channel');readings.set_wrap(True)
+        add(body,readings,add(box(False,8),button('Stability test',self.resources),button('Health check',self.health_check)))
         graphs=self.playback_graphs(body)
         errors=label('','muted');errors.set_wrap(True)
         add(body,label('RECENT ERRORS','cap'),errors)
         def refresh():
             if not d.get_visible():return False
+            metrics.clear()
+            metrics.update(cpu_percent=round(self.cpu,1),rss_mib=round(self.rss,1),
+                           local_streams=int(bool(self.player.pipe)),interruptions=self.incidents,
+                           reconnects=self.player.recovered_total)
+            connections=f"{metrics['local_streams']} local"
+            if self.account:
+                limit=self.policy(self.account)['limit']
+                metrics['provider_limit']=limit
+                sample=self.samples.get(self.account)
+                if sample and sample.active is not None:
+                    metrics['reported_streams']=sample.active
+                    connections+=f' · {sample.active} reported'
+                connections+=f' · limit {limit}'
+            readings.set_text(f"CPU {self.cpu:.1f}%   ·   RAM {self.rss:.1f} MiB   ·   {connections}\n"
+                              f"{self.incidents} interruptions   ·   {self.player.recovered_total} successful reconnects")
             current.set_text('Decoder   '+(self.player.text('hwdec-current') or 'Idle')+
                              f'      ·      {len(self.history)} / 180 samples')
             if self.player.pipe:
                 try:
                     used=json.loads(self.player.text('demuxer-cache-state'))['total-bytes']/1048576
+                    metrics.update(cache_mib=round(used,2),budget_mib=self.player.budget)
                     disk=self.player.text('cache-on-disk')
                     memory.set_text(f'Packet cache   {used:.1f} / {self.player.budget} MiB     ·     Disk cache   {disk}')
                 except (KeyError,TypeError,ValueError):memory.set_text('Waiting for cache measurements…')
@@ -102,13 +130,14 @@ class Diagnostics:
             errors.set_text('\n'.join(time.strftime('%H:%M:%S',time.localtime(t))+'   '+e
                                       for t,e in reversed(self.events)) or 'No recent errors')
             return True
-        result=label('Versions, playback samples and error types only.','muted',True)
+        result=label('Numeric metrics, versions and event types only.','muted',True)
         def save():
             dialog=Gtk.FileDialog(initial_name='relay-diagnostics.json')
             def finish(dialog,task):
                 try:
                     path=dialog.save_finish(task).get_path()
-                    export(path,fields,self.history,self.events)
+                    stability=self.soak_metrics(self.soak) if self.soak else self.read('stability_metrics',{})
+                    export(path,fields,self.history,self.events,metrics,stability)
                     result.set_text('Report saved')
                 except GLib.Error:return
                 except (OSError,ValueError,TypeError):result.set_text('Could not write report')
