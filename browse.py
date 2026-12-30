@@ -32,13 +32,24 @@ class Browse:
         size=round(self.prefs['font']*scale)
         css=f'window, .main, .channel {{font-size:{size}px;}} .main .muted {{font-size:{max(size-2,10)}px;}}'
         if self.prefs['theme']==1:
-            css+='window,.main,.side,.footer,list,stack,viewport {background:black;}'
+            css+='window,.main,.side,.footer,list,stack,viewport,list > row,stacksidebar,stacksidebar row {background:black;}'
+            css+='list > row:hover,stacksidebar row:hover {background:#1e222e;} list > row.on,list > row.picked {background:#26243d;}'
         if self.prefs['theme']==2:
             css+='''window,.main,list,stack,viewport,scrolledwindow,scrollbar,listview,spinbutton text {background:#f8f9fc;color:#19233a;}
+            list > row, listview > row, stacksidebar, stacksidebar row {
+                background:#f8f9fc;color:#19233a;border-color:#dce1ed;box-shadow:none;}
+            stacksidebar row label {color:#19233a;}
+            stacksidebar row:selected label {color:white;}
+            list > row:hover,listview > row:hover,stacksidebar row:hover {background:#e9edfb;}
+            list > row.on,list > row.picked,listview > row:selected {background:#dfe6fc;}
+            separator,paned > separator {background:#d4daea;}
+            .side,.footer,.recordcard {border-color:#d4daea;}
+            .initial {background:#e3e7fc;color:#493e89;}
+            .editor-error,.recording {color:#ac3244;}
             scrollbar slider {background:#959db3;} spinbutton text {color:#20294a;}
             .side,.footer {background:#eef1fa;color:#19233a;}
-            button,entry,spinbutton,dropdown {background:#fff;color:#20294a;border-color:#c8cfe3;}
-            button:hover,row:hover,row.on,row.picked {background:#dfe6fc;}
+            button,entry,spinbutton,dropdown {background:#fff;color:#20294a;caret-color:#20294a;border-color:#c8cfe3;}
+            button:hover,button.flat:hover,button.nav:hover {background:#dfe6fc;}
             .muted,.num,.cap,.play,button.quick {color:#526080;}
             spinbutton button,spinbutton text,spinbutton entry {color:#20294a;background:#ffffff;}
             button.quick:hover {background:#e7e9f5;}

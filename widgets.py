@@ -130,7 +130,7 @@ class Logos:
         img=Gtk.Image.new_from_pixbuf(pix);img.set_pixel_size(widget.img_size)
         widget.remove(widget.get_first_child());widget.append(img)
 
-def timeline(start,shows=None,span=7200,details=None,stars=(),schedule=None,badges=None):
+def timeline(start,shows=None,span=7200,details=None,stars=(),schedule=None,badges=None,*,light=False):
     header=shows is None
     area=Gtk.DrawingArea(hexpand=True,content_height=28 if header else 48)
     def fmt(t):return time.strftime('%H:%M',time.localtime(t))
@@ -154,29 +154,39 @@ def timeline(start,shows=None,span=7200,details=None,stars=(),schedule=None,badg
             if w<10:return
             layout.set_text(t,-1);layout.set_width(int(w*Pango.SCALE));layout.set_single_paragraph_mode(True)
             cr.set_source_rgb(*c);cr.move_to(x,y);PangoCairo.show_layout(cr,layout)
-        dim=(.65,.70,.80);now=time.time()
+        now=time.time()
+        dim=(.26,.32,.44) if light else (.65,.70,.80)
+        ink=(.10,.14,.23) if light else (.97,.96,1)
+        grid=(.80,.83,.90) if light else (.19,.21,.27)
+        marker=(.00,.47,.38) if light else (.42,.92,.77)
         for n in range(4):
             x=n*width/4
-            cr.set_source_rgb(.19,.21,.27);cr.rectangle(x,0,1,height);cr.fill()
+            cr.set_source_rgb(*grid);cr.rectangle(x,0,1,height);cr.fill()
             if header:text(x+6,4,width/4-8,fmt(start+n*span/4),dim)
         if header:
             x=(now-start)*width/span
-            cr.set_source_rgb(.42,.96,.77);cr.rectangle(x,0,3,height);cr.fill();return
+            cr.set_source_rgb(*marker);cr.rectangle(x,0,3,height);cr.fill();return
         if not shows:text(10,14,width-14,'No listing  ·  Assign EPG',dim)
         for title,a,b,*meta in shows:
             x=max(0,(a-start)*width/span);right=min(width,(b-start)*width/span)
             if right-x<2:continue
             active=a<=now<b
             cat=meta[1].casefold() if len(meta)>1 else ''
-            color=(.15,.17,.23)
-            for terms,tint in [(('sport','football'),(.09,.30,.25)),(('film','movie'),(.33,.18,.29)),(('news',),(.12,.23,.40)),(('kid','child'),(.36,.26,.1))]:
-                if any(t in cat for t in terms):color=tint;break
+            color=(.90,.92,.97) if light else (.15,.17,.23)
+            for terms,pale,dark in [
+                (('sport','football'),(.81,.94,.89),(.09,.30,.25)),
+                (('film','movie'),(.97,.87,.93),(.33,.18,.29)),
+                (('news',),(.83,.90,1),(.12,.23,.40)),
+                (('kid','child'),(1,.92,.76),(.36,.26,.1))]:
+                if any(t in cat for t in terms):
+                    color=pale if light else dark
+                    break
+            if active and not cat:color=(.86,.83,1) if light else (.28,.23,.51)
             cr.set_source_rgb(*color)
-            if active and not cat:cr.set_source_rgb(.28,.23,.51)
             cr.rectangle(x+1,1,right-x-2,height-2);cr.fill()
-            text(x+7,4,right-x-12,(badges(title,a,b) if badges else '')+('★  ' if title.casefold() in stars else '')+title,(.97,.96,1))
+            text(x+7,4,right-x-12,(badges(title,a,b) if badges else '')+('★  ' if title.casefold() in stars else '')+title,ink)
             text(x+7,24,right-x-12,fmt(a)+' – '+fmt(b),dim)
         x=(now-start)*width/span
-        cr.set_source_rgb(.42,.92,.77);cr.rectangle(x,0,3,height);cr.fill()
+        cr.set_source_rgb(*marker);cr.rectangle(x,0,3,height);cr.fill()
     area.set_draw_func(draw)
     return area

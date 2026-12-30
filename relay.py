@@ -371,7 +371,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
             self.clock.set_text(time.strftime('%a %d %b',time.localtime(start)))
             while w:=self.axis.get_first_child():self.axis.remove(w)
             axis=label('  CHANNEL','cap');axis.set_size_request(212,-1)
-            add(self.axis,axis,timeline(start,span=self.prefs['interval']*240))
+            add(self.axis,axis,timeline(start,span=self.prefs['interval']*240,light=self.prefs['theme']==2))
         if not self.launch_ms:self.launch_ms=(time.monotonic()-self.started)*1000
         if rows and self.rendered_term:
             term=self.rendered_term
@@ -409,7 +409,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
                     sid,_=insights.remap(self.state,r[0],r[3])
                     if entry:self.show_programme(sid,entry,r)
                     else:self.listings(r)
-                content=add(box(False,7),channel,timeline(start,show or [],self.prefs['interval']*240,details,self.starred,lambda show,r=row:self.schedule_show(r[3],show,r),indicators(self,k,insights.remap(self.state,k,i)[0])))
+                content=add(box(False,7),channel,timeline(start,show or [],self.prefs['interval']*240,details,self.starred,lambda show,r=row:self.schedule_show(r[3],show,r),indicators(self,k,insights.remap(self.state,k,i)[0]),light=self.prefs['theme']==2))
             elif self.compact:
                 desc.set_text(show[0] if show else g)
                 content=channel

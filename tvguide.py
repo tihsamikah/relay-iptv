@@ -189,7 +189,7 @@ class Schedule:
         width=self.width.get_value_as_int()
         def fixed(w):
             w.set_size_request(width,-1);w.set_hexpand(False);return w
-        add(self.axis,fixed(label('  CHANNEL','cap',True)),label('ON NOW','cap',True) if now else timeline(start,span=span))
+        add(self.axis,fixed(label('  CHANNEL','cap',True)),label('ON NOW','cap',True) if now else timeline(start,span=span,light=self.app.prefs['theme']==2))
         for row in rows:
             key,name,g,orig,*_=row
             sid,_=insights.remap(self.app.state,key,orig)
@@ -210,7 +210,7 @@ class Schedule:
                         label(f'{clock(a)}   ·   {max(1,int((b-time.time())/60))} min left   ·   '+entries[4],'live',True)))
                 else:cell.set_child(label('No current listing  ·  Assign EPG','muted',True))
             else:
-                cell=timeline(start,entries,span,detail,self.app.starred,lambda show,r=row,s=sid:self.app.schedule_show(s,show,r),marks)
+                cell=timeline(start,entries,span,detail,self.app.starred,lambda show,r=row,s=sid:self.app.schedule_show(s,show,r),marks,light=self.app.prefs['theme']==2)
             line=style(add(box(),channel,cell),'epg-line')
             line.set_size_request(-1,self.height.get_value_as_int());self.rows.append(line)
         if not rows:self.rows.append(multiline('No matching favourites. Star channels in the library first.' if now else 'No channels in this view. Try another list or clear the search.'))

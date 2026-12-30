@@ -1,5 +1,9 @@
 # Relay IPTV changelog
 
+## Alpha 4 fixes
+
+- Fixed dark row backgrounds in the light theme and improved contrast in Settings, the channel list and both guide views.
+
 ## 1.0.0-alpha.4
 
 - Added a full-window TV guide with saved sizing, a date picker, timeline zoom, reminders, recording markers and a current favourites view.
