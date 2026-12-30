@@ -17,6 +17,9 @@ def settings():
         create table if not exists favitems(name text,k text,rank integer,primary key(name,k));
         create index if not exists favsort on favitems(name,rank);
         create table if not exists folded_channels(k text primary key,preferred text);
+        create index if not exists folded_by_parent on folded_channels(preferred);
+        create table if not exists version_exclusions(k text primary key,stem text);
+        create table if not exists buffer_memory(k text primary key,base integer,target integer);
         create table if not exists seen_video(k text primary key,height integer,fps real,rate real,lang text);
         create table if not exists positions(k text primary key,n integer);
         create table if not exists numbers(k text primary key,n integer unique);

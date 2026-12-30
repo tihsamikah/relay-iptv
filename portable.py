@@ -13,7 +13,7 @@ import bundle
 
 TABLES = dict(fav=1, hidden=1, collections=1, members=2, aliases=2, labels=2,
               ordering=3, rules=2, excluded=1)
-EXTRA = dict(folded_channels=2,favsets=3,favitems=3,positions=2,numbers=2,alternatives=3,matches=3,filters=2)
+EXTRA = dict(version_exclusions=2,folded_channels=2,favsets=3,favitems=3,positions=2,numbers=2,alternatives=3,matches=3,filters=2)
 RANGES = {'threshold':(1,4),'font':(11,20),'interval':(30,120),'logo_size':(18,64),'row_height':(36,100),'buffer':(1,60), 'stall':(5,90), 'hours':(0,168), 'volume':(0,100),
           'sidebar_width':(100,20000)}
 from tuning import LIMITS
@@ -44,7 +44,7 @@ def check(data):
     for table,rows in extra.items():
         for row in rows:
             if len(row)!=EXTRA[table] or not isinstance(row[0],str):raise ValueError()
-            if table=='folded_channels':
+            if table in ('folded_channels','version_exclusions'):
                 if not isinstance(row[1],str):raise ValueError()
             elif table=='favsets':
                 if type(row[1])!=int or type(row[2])!=int or not 0<=row[1]<8 or not 0<=row[2]<6:raise ValueError()

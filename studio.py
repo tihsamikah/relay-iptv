@@ -141,7 +141,7 @@ class Studio:
                                  ('switch_ms','Channel switch delay (ms)',(*LIMITS['switch_ms'],50))]:
             fields[key]=w=Gtk.SpinButton.new_with_range(*limits)
             w.set_value(self.prefs[key]);row(title,w)
-        for key,title in [('adaptive','Increase buffer after stalls'),('confirm_stop','Confirm Stop')]:
+        for key,title in [('adaptive','Learn RAM buffer per channel'),('confirm_stop','Confirm Stop')]:
             fields[key]=w=Gtk.Switch(active=self.prefs[key],valign=Gtk.Align.CENTER);row(title,w)
         body.append(label('Buffer changes apply on the next load or rebuffer.','muted'))
         def select():

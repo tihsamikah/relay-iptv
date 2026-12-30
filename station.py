@@ -184,6 +184,7 @@ class Station:
             candidate=by_key(alt)
             if not candidate:continue
             self.tried.add(alt);self.breaks=[]
+            self.recovery_note('Trying approved fallback  ·  '+candidate[1])
             self.announce('Switching stream','Trying alternative  ·  '+candidate[1])
             self.play(candidate,fallback=True)
             return True

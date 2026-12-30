@@ -1,8 +1,26 @@
-# Relay IPTV v1.0.0 Alpha 1
+# Relay IPTV v1.0.0 Alpha 2
 
 Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG-TS channels in the main window. It uses libmpv for rendering, FFmpeg for timestamp correction and curl for the stream connection. It uses the first video track and passes through compatible audio and subtitle tracks. HLS playlists, DRM, catch-up and on-demand libraries are outside this version’s playback support.
 
-## Testing Alpha 1
+## Testing Alpha 2
+
+### Channel Versions 2.0
+
+- Open **Providers → Channel versions**. Review a suggested set or tick several on one page, then **Review selected** to see the proposed preferred streams before grouping. Each channel stays individually accessible through its provider. The combined library shows a version count beside the preferred channel. Click the count to choose a stream manually.
+- Right-click a channel and choose **Channel versions** to start a manual group. Search for a differently named version to add it. **Exclude** keeps a false match out of future suggestions. Use the **Excluded** view to allow suggestions again.
+- **Balanced** weights reliability at 70%, resolution up to 20% and frame rate up to 10%. Name-based resolution estimates have half the weight of measurements. A Balanced recommendation needs at least 60 playback samples on two streams. Rankings are based on normal viewing and never initiate playback.
+- Choose **Prefer** first, then **Approve fallback** for each permitted automatic switch. Use the arrows to set the order. Changing the preferred stream loads that stream’s saved permissions. Only **Save versions** applies edits. Grouping alone grants no new permissions. Removing a version from a group leaves any previous fallback permission in place until revoked.
+- Optionally copy the preferred channel’s guide ID and time correction to other versions. Check regional and time-shifted schedules before replacing individual assignments. Changes survive refresh when channel IDs remain stable. Open **Grouped** to edit or ungroup a set. **Undo** is available until the Channel versions window closes.
+
+### Recovery
+
+**Settings → Playback → Playback profiles and tracks → Learn RAM buffer per channel** uses the existing adaptive playback setting. Maximum stability enables it. An explicit provider profile overrides the global setting.
+
+A sustained stall raises the target by five seconds once, up to 60 seconds. After about a minute of advancing playback Relay saves that target locally for the channel and starting buffer. After five stable minutes Relay tries reducing the target by five seconds, down to the configured starting buffer. **Settings → Recovery → Recovery history** shows the current target and lets you clear learned settings.
+
+Missing timestamps are generated where possible and corrupt packets are discarded. Relay records evidence of transfer failures, remux failures, decoder errors and timing discontinuities without saving raw player messages. Symptoms can overlap. A warning alone does not trigger a restart. Retries use 2, 4 and 8 second delays and repeat the connection check. Approved alternatives follow the interruption threshold in Playback settings. Recovery can interrupt recordings.
+
+## Features from Alpha 1
 
 - Press **I** while watching to see buffer, bitrate and dropped-frame graphs below the existing stream details. The popup and Diagnostics share up to 180 samples from the current channel. Scroll inside the popup when space is limited.
 - Full-screen controls have more space around the programme and buttons. At narrower widths the audio and navigation controls occupy separate rows.
@@ -15,7 +33,7 @@ This is a prerelease. Keep a copy of your previous installation and databases. T
 
 1. **Providers → Add source** imports additional Xtream accounts, M3U playlists and XMLTV guides. The existing library becomes the primary source automatically. Manage each source’s name, icon, colour, priority, refresh interval and availability. Channel sources also have connection limits and playback profiles. The global profile is the default.
 2. Expand **Providers** in the sidebar to choose one source or all enabled sources. Identical group names combine automatically. **Combine groups** maps other names. Select **Manage** on a provider to exclude it from particular combined views. Saved favourites can span providers.
-3. **Providers → Channel versions** groups similar names for review. Rank by local playback reliability, resolution, frame rate, priority, bitrate or language. Name-based resolutions are marked estimated. **Prefer** groups versions in combined channel views. **Show all versions separately** reverses the grouping. **Failover** opens a separate approval list. No preview connections are made.
+3. **Providers → Channel versions** groups similar names for review. Rank by local playback reliability, resolution, frame rate, priority, bitrate or language. Name-based resolutions are marked estimated. Use **Grouped** to reverse grouping and the approved fallback order to control switching. No preview connections are made.
 4. The **XMLTV guides** tab controls priority and time shifts. Lower priority numbers win for a station with current or upcoming listings. Set the history window under **Settings → TV guide**. This trims the searchable guide while keeping the original local source snapshots for rebuilding. **Guide coverage** shows missing listings and proposes unambiguous name matches. Select matches and apply them, or correct individual channels.
 5. **Recordings → Storage & series** sets a library size limit and low-space warning. The limit is checked periodically and may be exceeded briefly. Automatic deletion defaults to off and requires a preview. It can remove watched, saved files in the current folder when they age out or the limit is reached. **Protect** excludes a file. Schedule a series by exact title on one channel. Relay checks the local guide every 30 minutes and after updates. Episode matching uses the supplied episode details and description, falling back to airtime. Identical descriptions can group distinct broadcasts. Conflicts are skipped and logged. Removing a rule keeps existing jobs.
 6. **Settings → Backup** controls the destination, interval, retention and optional local logo thumbnails. Automatic backups default to off and run while Relay is open. Provider settings are matched by opaque source ID. Add the same sources first when transferring a library. New backups include shortcuts, layout, recording schedules and series rules. Recordings, provider addresses and logins stay local. Relay checks a SHA-256 checksum before showing the restore preview. Use trusted backups. Restoring a v0.9 file turns automatic recording deletion off.

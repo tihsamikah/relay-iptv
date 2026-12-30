@@ -3,11 +3,12 @@ from contextlib import closing
 import time
 from gi.repository import Gtk
 from widgets import label,button,scroll,box,add,background,later,style
-from library import ROOT,db,by_key
+from library import ROOT,db,by_key,query,SIZE
 from station import clear,multiline
 import insights
 
-CRITERIA=['Reliability','Resolution','Frame rate','Provider priority','Bitrate','Language']
+from versions import CRITERIA,versions_for,recommended,family,sets,apply
+import catalog
 
 
 def coverage(now):
@@ -32,28 +33,6 @@ def coverage(now):
             suggestion=next(iter(options)) if len(options)==1 and not station else ''
             missing.append((key,title,suggestion,offset//60))
     return total,missing
-
-
-def versions_for(stem,feeds,criterion,language):
-    rows=[]
-    with closing(db('channels')) as c:
-        c.execute('attach database ? as s',(str(ROOT/'settings.db'),))
-        sql='''select distinct ch.k,ch.name,ch.provider,ch.language,v.height,v.fps,v.rate,v.lang,
-               h.good,h.stalled,h.failures from ch left join s.seen_video v on v.k=ch.k
-               left join s.health h on h.k=ch.k where variant=?'''
-        for key,title,ref,tag,h,fps,bits,lang,good,stalled,failed in c.execute(sql,(stem,)):
-            provider=feeds.get(ref,{'name':'Unknown','priority':999})
-            samples=(good or 0)+(stalled or 0)
-            stable=good/(samples+failed) if samples>=60 else -1
-            height=h or {'UHD':2160,'FHD':1080,'HD':720,'SD':480}.get(insights.quality(title),0)
-            languages=' '.join(filter(None,[lang,tag]))
-            score=(stable,height,fps or 0,-provider['priority'],bits or 0,
-                   int(bool(language) and language.casefold() in languages.casefold()))
-            details=[provider['name'],f'{height}p'+('' if h else ' estimated') if height else '',
-                     f'{fps:.1f} fps' if fps else '',f'{bits/1e6:.2f} Mb/s' if bits else '',languages,
-                     f'{stable:.1%} reliable' if stable>=0 else 'Insufficient history']
-            rows.append(((score[criterion],stable,height),key,title,'   ·   '.join(filter(None,details))))
-    return sorted(rows,key=lambda x:x[0],reverse=True)
 
 
 class Review:
@@ -106,51 +85,217 @@ class Review:
         field.connect('search-changed',draw);mode.connect('notify::selected',draw)
         scan();d.present()
 
-    def versions(self):
-        d,p=self.dialog('Channel versions',740,625)
-        field=Gtk.SearchEntry(placeholder_text='Find related channels',hexpand=True)
+    def expand_versions(self,anchor,row):
+        keys=family(self.state,row[0])
+        rows=versions_for('',self.playlists,self.prefs['rank_by'],self.read('rank_language',''),keys)
+        order={k:i+1 for i,(k,) in enumerate(self.state.execute(
+            'select alt from alternatives where k=? order by priority',(keys[0],)))}
+        popup=Gtk.Popover()
+        popup.set_parent(anchor)
+        popup.connect('closed',lambda w:w.unparent() if w.get_parent() else None)
+        body=box(True,6,8)
+        items=box(True,4)
+        def choose(key):
+            popup.popdown()
+            self.play(by_key(key))
+        for _,key,title,detail in sorted(rows,key=lambda r:0 if r[1]==keys[0] else order.get(r[1],99999)):
+            tag='Preferred' if key==keys[0] else f'Fallback {order[key]}' if key in order else 'Manual'
+            b=button('',lambda k=key:choose(k),'flat')
+            b.set_child(add(box(True,3),label(title+'   ·   '+tag,'channel',True),label(detail,'muted',True)))
+            b.set_tooltip_text(detail)
+            items.append(b)
+        view=scroll(items);view.set_min_content_width(405);view.set_min_content_height(min(300,64*len(rows)))
+        add(body,label('CHANNEL VERSIONS','cap'),view,
+            button('Manage versions',lambda:(popup.popdown(),self.versions(row))))
+        popup.set_child(body);popup.popup()
+
+    def versions(self,row=None):
+        d,p=self.dialog('Channel versions',825,665)
+        field=Gtk.SearchEntry(placeholder_text='Find a channel set',hexpand=True)
+        mode=Gtk.DropDown.new_from_strings(['Suggestions','Grouped','Excluded'])
         sort=Gtk.DropDown.new_from_strings(CRITERIA);sort.set_selected(self.prefs['rank_by'])
         lang=Gtk.Entry(text=self.read('rank_language',''),placeholder_text='Language',width_chars=9)
-        items=box(True,6);status=label('','muted',True)
-        def details(stem):
-            rows=versions_for(stem,self.playlists,sort.get_selected(),lang.get_text().strip())
-            clear(items)
-            items.append(button('‹  All sets',draw))
-            folded=dict(self.state.execute('select * from folded_channels'))
-            def save(preferred=None):
-                with self.state:
-                    for _,key,*_ in rows:
-                        self.state.execute('delete from folded_channels where k=?',(key,))
-                        if preferred and key!=preferred:
-                            self.state.execute('insert into folded_channels values(?,?)',(key,preferred))
-                self.update(self.page,True);details(stem)
-            for idx,(score,key,title,detail) in enumerate(rows):
-                tag='Preferred' if key in folded.values() else 'Grouped' if key in folded else ''
-                if idx==0 and len(rows)>1 and score[0]>rows[1][0][0] and (sort.get_selected()!=0 or rows[1][0][0]>=0):tag+='  ·  Suggested'
-                card=add(box(True,4),label(title,'channel',True),label(detail,'muted',True),label(tag.strip(' ·'),'live'))
-                line=add(box(False,6),card,button('Prefer',lambda k=key:save(k)),button('Failover…',lambda k=key:self.alternatives(by_key(k))))
-                items.append(style(line,'recordcard'))
-            items.append(button('Show all versions separately',save))
-            status.set_text('Prefer groups the other versions in combined browsing. Failover requires separate approval.')
+        items=box(True,7);note=label('','muted',True)
+        changes=[]
+        undo=button('Undo',lambda:revert())
+        selected={}
+        save=button('Review selected',lambda:preview(),'primary')
+        header=add(box(False,7),mode,field,sort,lang)
+        def refresh():
+            self.update(self.page,True);self.count_visibility();self.next_guide=0
+        def commit(groups,**options):
+            if self.busy:note.set_text('Wait for the library refresh to finish.');return
+            members={k for group in groups for k in group}
+            if members and len(catalog.source_map(list(members)))!=len(members):
+                note.set_text('Availability changed. Review the set again.');return
+            try:edit=apply(self.state,groups,**options)
+            except ValueError as exc:note.set_text(str(exc));return
+            changes.append(edit);refresh();draw()
+            note.set_text('Changes saved. You can undo them while this window is open.')
+        def revert():
+            if changes:
+                try:changes[-1].undo(self.state)
+                except ValueError as exc:note.set_text(str(exc));return
+                changes.pop();refresh();draw()
+                note.set_text('Last change undone.')
+        def start_detail(records,preferred=None):
+            def complete(groups,**options):
+                header.set_visible(True)
+                commit(groups,**options)
+            header.set_visible(False);undo.set_sensitive(False);save.set_visible(False)
+            self.version_editor(items,note,records,preferred,complete,draw)
+        def open_set(key):
+            if mode.get_selected()==1:
+                keys=family(self.state,key)
+                records=versions_for('',self.playlists,sort.get_selected(),lang.get_text(),keys)
+                if len(records)!=len(keys):note.set_text('Re-enable unavailable sources to edit this group.');return
+                start_detail(records,key)
+            else:
+                records=versions_for(key,self.playlists,sort.get_selected(),lang.get_text())
+                if records:start_detail(records)
+        def preview():
+            if not selected:return
+            groups=[]
+            clear(items);header.set_visible(False);undo.set_sensitive(False);save.set_visible(False)
+            items.append(button('‹  Back',draw))
+            for stem in selected:
+                rows=versions_for(stem,self.playlists,sort.get_selected(),lang.get_text())
+                if len(rows)<2:continue
+                groups.append([r[1] for r in rows])
+                items.append(label(stem,'live',True))
+                for i,(_,key,title,detail) in enumerate(rows):
+                    items.append(label(('Preferred   ' if i==0 else '                 ')+title+'   ·   '+detail,'',True))
+            note.set_text('The first version in each set becomes preferred. Guides and fallback permissions stay unchanged.')
+            if groups:items.append(button(f'Group {len(groups)} sets',lambda:commit(groups),'primary'))
         def draw(*_,page=0):
-            clear(items)
-            if not info_exists():status.set_text('Import a playlist first.');return
-            with closing(db('channels')) as c:
-                if not any(x[1]=='variant' for x in c.execute('pragma table_info(ch)')):
-                    status.set_text('Wait for the source index to finish.');return
-                rows=c.execute("""select variant,count(distinct k) from ch where variant!='' and instr(variant,?)
-                               group by variant having count(distinct k)>1 order by variant limit 51 offset ?""",
-                               (insights.stem(field.get_text()),page*50)).fetchall()
-            status.set_text('Choose a set to review all versions. No automatic switches.' if rows else 'No matching versions.')
+            clear(items);selected.clear();header.set_visible(True)
+            undo.set_sensitive(bool(changes));save.set_sensitive(False);save.set_visible(mode.get_selected()==0)
+            if not (ROOT/'channels.db').exists():note.set_text('Import a playlist first.');return
+            results=sets(mode.get_selected(),field.get_text().strip(),page)
+            note.set_text('Open a set to edit it, or tick sets to preview together.' if results else 'No matching sets in this view.')
             if page:items.append(button('Previous',lambda:draw(page=page-1)))
-            for stem,n in rows[:50]:
-                b=button('',lambda s=stem:details(s),'flat')
-                b.set_child(add(box(False,8),label(stem,'channel',True),label(f'{n} versions   ›','muted')))
-                items.append(b)
-            if len(rows)>50:items.append(button('More',lambda:draw(page=page+1)))
+            for key,name,n in results[:50]:
+                line=box(False,6)
+                if mode.get_selected()==2:
+                    add(line,label(name,'channel',True),button('Allow suggestions',lambda k=key:commit([],restore=[k])))
+                else:
+                    if mode.get_selected()==0:
+                        check=Gtk.CheckButton()
+                        def toggle(w,k=key):
+                            if w.get_active():selected[k]=True
+                            else:selected.pop(k,None)
+                            save.set_sensitive(bool(selected))
+                        check.connect('toggled',toggle);line.append(check)
+                    b=button('',lambda k=key:open_set(k),'flat')
+                    b.set_child(add(box(False,8),label(name,'channel',True),label(f'{n} versions   ›','muted')))
+                    line.append(b)
+                items.append(line)
+            if len(results)>50:items.append(button('More',lambda:draw(page=page+1)))
         def save_order(*_):
-            self.prefs['rank_by']=sort.get_selected();self.write('rank_language',lang.get_text().strip());draw()
-        def info_exists():return (ROOT/'channels.db').exists()
-        add(p,add(box(False,8),field,sort,lang),status,scroll(items))
-        field.connect('search-changed',draw);sort.connect('notify::selected',save_order);lang.connect('changed',save_order)
-        draw();d.present()
+            self.prefs['rank_by']=sort.get_selected()
+            self.write('rank_language',lang.get_text().strip());draw()
+        add(p,header,scroll(items),add(box(False,7),note,undo,save))
+        field.connect('search-changed',lambda *_:draw() if header.get_visible() else None)
+        mode.connect('notify::selected',draw);sort.connect('notify::selected',save_order)
+        lang.connect('changed',save_order)
+        draw()
+        if row:
+            keys=family(self.state,row[0])
+            records=versions_for('',self.playlists,sort.get_selected(),lang.get_text(),keys)
+            if len(records)==len(keys):start_detail(records,keys[0])
+            else:note.set_text('Re-enable unavailable sources to edit this group.')
+        d.present()
+
+    def version_editor(self,items,note,records,preferred,commit,back):
+        clear(items)
+        keys=[r[1] for r in records]
+        root=preferred or keys[0]
+        excluded=set()
+        cards=box(True,6);results=box(True,4);priority=box(True,4)
+        share=Gtk.CheckButton(label='Copy the preferred guide ID and time correction to these versions')
+        search=Gtk.SearchEntry(placeholder_text='Add a differently named channel',hexpand=True)
+        approvals=[]
+        def load_order():
+            approvals[:]=[k for k, in self.state.execute('select alt from alternatives where k=? order by priority',(root,))]
+        def move(key,delta):
+            i=approvals.index(key)
+            if 0<=i+delta<len(approvals):
+                approvals.insert(i+delta,approvals.pop(i));draw_order()
+        def draw_order():
+            clear(priority)
+            for i,key in enumerate(approvals):
+                channel=by_key(key)
+                title=channel[1] if channel else 'Unavailable'
+                owner=self.playlists.get(catalog.source_map([key]).get(key),{}).get('name','')
+                priority.append(add(box(False,6),label(f'{i+1}.  {title}   ·   {owner}','',True),
+                    button('↑',lambda k=key:move(k,-1)),button('↓',lambda k=key:move(k,1)),
+                    button('Remove',lambda k=key:approve(k))))
+            if not approvals:priority.append(label('No automatic switches approved.','muted'))
+        def approve(key):
+            if key in approvals:approvals.remove(key)
+            else:approvals.append(key)
+            paint()
+        def prefer(key):
+            nonlocal root
+            root=key;load_order();share.set_active(False);paint()
+            note.set_text('Showing the saved fallback order for this preferred stream.')
+        def exclude(key):
+            if key in excluded:excluded.remove(key)
+            else:excluded.add(key)
+            paint()
+        def paint():
+            clear(cards)
+            suggested=recommended(records,self.prefs['rank_by'])
+            for i,(_,key,title,detail) in enumerate(records):
+                tag='Excluded' if key in excluded else 'Preferred' if root==key else ''
+                if not i and suggested and key not in excluded:tag+='   ·   Suggested'
+                titleline=add(box(False,6),label(title,'channel',True),label(tag.strip(' ·'),'live'))
+                if key!=root:
+                    if key not in excluded:
+                        add(titleline,button('Prefer',lambda k=key:prefer(k)),
+                            button('Revoke' if key in approvals else 'Approve fallback',lambda k=key:approve(k)))
+                    titleline.append(button('Include' if key in excluded else 'Exclude',lambda k=key:exclude(k)))
+                info=label(detail,'muted',True);info.set_tooltip_text(detail)
+                cards.append(style(add(box(True,5),titleline,info),'recordcard'))
+            draw_order()
+        def find(*_,page=0):
+            clear(results)
+            term=search.get_text().strip()
+            if len(term)<2:return
+            found,total,page,_=query('Saved',None,term,page,lambda:True)
+            if page:results.append(button('Previous matches',lambda:find(page=page-1)))
+            refs=catalog.source_map([r[0] for r in found])
+            def insert(k):
+                if len(family(self.state,k))>1:
+                    note.set_text('Ungroup that channel first.');return
+                updated=versions_for('',self.playlists,self.prefs['rank_by'],self.read('rank_language',''),keys+[k])
+                if len(updated)!=len(keys)+1:
+                    note.set_text('Channel availability changed. Reopen this set.');return
+                keys.append(k)
+                records[:]=updated
+                search.set_text('');clear(results);paint()
+            for key,title,*_ in found:
+                if key in keys:continue
+                owner=self.playlists.get(refs.get(key),{}).get('name','')
+                results.append(button('+  '+title+'   ·   '+owner,lambda k=key:insert(k),'flat'))
+            if total>(page+1)*SIZE:results.append(button('More matches',lambda:find(page=page+1)))
+            if not results.get_first_child():results.append(label('No additional matches.','muted'))
+        def submit():
+            group=[root]+[k for k in keys if k!=root and k not in excluded]
+            mapping=None
+            if share.get_active():
+                row=by_key(root)
+                if not row:return
+                sid,offset=insights.remap(self.state,root,row[3])
+                if not sid:note.set_text('Assign a guide to the preferred channel first.');return
+                mapping=(sid,offset//60)
+            commit([group],exclude=excluded,fallbacks=approvals,share=mapping)
+        add(items,button('‹  All sets',back),cards,search,results,label('APPROVED FALLBACK ORDER','cap'),
+            priority,share,multiline('Exclusion hides a version from grouping suggestions. Remove it from the fallback order separately to revoke permission. Changing the preferred stream loads its own saved order.'))
+        actions=box(False,8)
+        if preferred and len(keys)>1:
+            actions.append(button('Ungroup saved versions',lambda:commit([[k] for k in family(self.state,preferred)])))
+        actions.append(button('Save versions',submit,'primary'));items.append(actions)
+        search.connect('search-changed',find)
+        note.set_text('Only explicitly approved fallbacks may play automatically.')
+        load_order();paint()

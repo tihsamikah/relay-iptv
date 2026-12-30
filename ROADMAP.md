@@ -1,6 +1,6 @@
 # Relay IPTV desktop roadmap
 
-**v1.0.0 Alpha 1 is available for testing.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
+**v1.0.0 Alpha 2 is available for testing.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
 
 The starting point is [v0.9.0](https://github.com/tihsamikah/relay-iptv/tree/v0.9.0), with libmpv and FFmpeg for playback and 47 automated tests passing at release. The checklist below includes enhancements to existing features and checks to repeat before release.
 
@@ -28,19 +28,19 @@ Alpha 1 checks used muted local video on KDE Wayland. The desktop reported an ac
 
 ## 1. Channel Versions 2.0
 
-- [ ] Show equivalent streams as one expandable channel. List each version’s provider, resolution, frame rate, reliability and preference order.
-- [ ] Allow manual grouping of differently named channels, permanent exclusions for false matches, bulk review and approval, and undo.
-- [ ] Let users choose a preferred stream and arrange approved fallbacks on the same screen. Keep grouping and permission to switch separate.
-- [ ] Recommend a version from viewing history. Add a Balanced ranking that weighs quality, frame rate and reliability. Distinguish measurements from estimates and insufficient history.
-- [ ] Share confirmed guide assignments across equivalent versions and preserve selections after refresh.
+- [x] Show equivalent streams as one expandable channel. List each version’s provider, resolution, frame rate, reliability and preference order.
+- [x] Allow manual grouping of differently named channels, permanent exclusions for false matches, bulk review and approval, and undo.
+- [x] Let users choose a preferred stream and arrange approved fallbacks on the same screen. Keep grouping and permission to switch separate.
+- [x] Recommend a version from viewing history. Add a Balanced ranking that weighs quality, frame rate and reliability. Distinguish measurements from estimates and insufficient history.
+- [x] Share confirmed guide assignments across equivalent versions and preserve selections after refresh.
 
 ## 2. Intelligent playback recovery
 
-- [ ] Remember successful buffer settings per channel. Increase the RAM buffer during repeated stalls and gradually reduce it after sustained stability.
-- [ ] Improve handling of invalid audio and video timestamps. Distinguish network, decoder and timing faults where possible.
-- [ ] Recover after temporary outages, detect repeated reconnect failures and try approved alternatives in order within connection limits.
-- [ ] Explain recovery actions in notifications and retain a detailed local history.
-- [ ] Verify that selecting the active channel again preserves playback, pause state, buffer and connection.
+- [x] Remember successful buffer settings per channel. Increase the RAM buffer during repeated stalls and gradually reduce it after sustained stability.
+- [x] Improve handling of invalid audio and video timestamps. Distinguish network, decoder and timing faults where possible.
+- [x] Recover after temporary outages, detect repeated reconnect failures and try approved alternatives in order within connection limits.
+- [x] Explain recovery actions in notifications and retain a detailed local history.
+- [x] Verify that selecting the active channel again preserves playback, pause state, buffer and connection.
 
 ## 3. Large playlist performance
 

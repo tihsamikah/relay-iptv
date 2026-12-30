@@ -1,5 +1,12 @@
 # Relay IPTV changelog
 
+## 1.0.0-alpha.2
+
+- Added manual and bulk grouping, permanent suggestion exclusions, undo, version selection in the library and optional guide copying.
+- Added Balanced ranking and editable fallback permissions alongside preferred streams.
+- Added per-channel RAM buffer learning, gradual reductions, timestamp handling and recovery history with retry outcomes.
+- Included version exclusions in portable backups. Buffer history stays local.
+
 ## 1.0.0-alpha.1
 
 - Request desktop idle inhibition while watching and release it when playback pauses, stops or closes.

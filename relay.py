@@ -84,7 +84,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.side=style(box(True),'side');self.side.set_size_request(184,-1)
         inner=box(True,6,14);self.side.append(inner)
         mark=Gtk.Image.new_from_file(str(HERE/'relay.svg'));mark.set_pixel_size(36)
-        brand=add(box(False,10),mark,label('Relay','brand',True),label('1.0 α1','muted'))
+        brand=add(box(False,10),mark,label('Relay','brand',True),label('1.0 α2','muted'))
         brand.set_margin_bottom(3);inner.append(brand)
         for name,icon in [('All channels','▦'),('Favourites','★'),('Recent','◷')]:
             b=button('',lambda n=name:self.choose(n),'nav')
@@ -146,6 +146,9 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.detail.connect('notify::label',lambda w,*_:w.set_tooltip_text(w.get_text()))
         self.player=Player(self.prefs,self.status,self.before_stream,self.stream_opened,self.record_playback)
         self.player.incident=self.recovery_event
+        self.player.note=self.recovery_note
+        self.player.recall=self.recall_buffer
+        self.player.remember=self.remember_buffer
         self.init_recorder()
         self.init_video();self.cinema_init()
         self.screen.set_visible(False)
@@ -377,6 +380,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         marks=','.join('?' for _ in keys)
         numbers=dict(self.state.execute(f'select k,n from numbers where k in ({marks})',keys))
         artwork=dict(self.state.execute(f'select k,path from artwork where k in ({marks})',keys))
+        families=dict(self.state.execute(f'select preferred,count(*)+1 from folded_channels where preferred in ({marks}) group by preferred',keys))
         self.list.remove_all()
         for row in rows:
             k,name,g,i,url,fav,logo=row
@@ -406,6 +410,11 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
                 desc.set_text(show[0] if show else g)
                 content=channel
             else:
+                if k in families:
+                    expand=style(Gtk.Button(label=f'{families[k]} ▾',valign=Gtk.Align.CENTER),'compact')
+                    expand.set_tooltip_text('Show channel versions')
+                    expand.connect('clicked',lambda w,r=row:self.expand_versions(w,r))
+                    channel.append(expand)
                 channel.append(style(button('+',lambda r=row:self.manage(r),'flat','Add to custom group'),'compact'))
                 channel.append(style(button('▶',lambda r=row:self.play(r),'flat','Play channel'),'play','compact'))
                 content=channel

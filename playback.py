@@ -1,7 +1,7 @@
 """Embedded video and a bounded live-stream recovery loop."""
 import ctypes as ct
 import threading
-from recovery import Signal
+from recovery import Signal,BufferPlan,cause
 from tuning import playback_options, WINDOWS, BUDGETS
 import json, os, subprocess, time
 from pathlib import Path
@@ -9,7 +9,7 @@ from gi.repository import Gtk,GLib
 
 bridge=ct.CDLL(str(Path(__file__).with_name('video.so')))
 P,S,I=ct.c_void_p,ct.c_char_p,ct.c_int
-for name,ret,args in [('signature',I,[]),('dump',I,[P,S,S,S]),('local',I,[P,S]),('seek',I,[P,ct.c_double]),('text',None,[P,S,P,ct.c_size_t]),('create',P,[]),('pending',I,[P]),('render',I,[P]),
+for name,ret,args in [('faults',I,[P]),('signature',I,[]),('dump',I,[P,S,S,S]),('local',I,[P,S]),('seek',I,[P,ct.c_double]),('text',None,[P,S,P,ct.c_size_t]),('create',P,[]),('pending',I,[P]),('render',I,[P]),
                       ('set',None,[P,S,S]),('get',ct.c_double,[P,S]),('load',I,[P,I]),
                       ('stop',None,[P]),('destroy',None,[P])]:
     fn=getattr(bridge,'video_'+name)
@@ -21,7 +21,7 @@ class Pipeline:
         if len(url)>4096 or not url.startswith(('http://','https://')) or any(ord(ch)<32 for ch in url):
             raise ValueError()
         self.processes=[]
-        self.bitrate=-1
+        self.bitrate=-1;self.timing_warning=0
         try:
             net=subprocess.Popen(['curl','-q','--silent','--fail','--location','--globoff',
                 '--proto','=http,https','--proto-redir','=http,https','--connect-timeout','12',
@@ -30,7 +30,8 @@ class Pipeline:
             self.processes.append(net)
             net.stdin.write(('url = '+json.dumps(url,ensure_ascii=False)+'\n').encode())
             net.stdin.close()
-            ff=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','quiet','-progress','pipe:2','-dts_delta_threshold','1',
+            ff=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','warning','-progress','pipe:2','-dts_delta_threshold','1',
+                '-fflags','+genpts+discardcorrupt',
                 '-protocol_whitelist','pipe','-i','pipe:0','-map','0:v:0','-map','0:a?','-map','0:s?',
                 '-c','copy','-f','mpegts','pipe:1'],stdin=net.stdout,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
             self.processes.append(ff)
@@ -45,6 +46,9 @@ class Pipeline:
         # FFmpeg reports the average remuxed transport bitrate even for pipe input.
         with stream:
             for line in stream:
+                # Keep a timestamp only. Never retain FFmpeg messages or provider URLs.
+                if any(tag in line.lower() for tag in (b'non-monoton',b'invalid dts',b'invalid pts',b'timestamp discontinuity',b'timestamps are unset')):
+                    self.timing_warning=time.monotonic()
                 if line.startswith(b'bitrate=') and b'kbits/s' in line:
                     try:self.bitrate=float(line.partition(b'=')[2].split(b'kbits/s')[0])*1000
                     except ValueError:pass
@@ -61,6 +65,10 @@ class Player:
         self.opened=opened
         self.guard=guard;self.generation=0;self.released={};self.ref=None
         self.profile={}
+        self.note=lambda message:None
+        self.recall=lambda base:0
+        self.remember=lambda base,target:None
+        self.plan=None
         self.prefs=prefs;self.report=report
         self.area=Gtk.GLArea(focusable=True,hexpand=True,vexpand=True,auto_render=False)
         self.area.set_required_version(3,0)
@@ -100,7 +108,8 @@ class Player:
         bridge.video_text(self.handle,key.encode(),dest,len(dest))
         return dest.value.decode('utf-8','replace')
     def play(self,url,ref):
-        self.stop();self.url=url;self.ref=ref;self.retries=0;self.reconnections=0;self.target=self.profile.get("buffer",self.prefs["buffer"])
+        self.stop();self.url=url;self.ref=ref;self.retries=0;self.reconnections=0
+        self.reset_plan()
         if self.handle:self.start()
         elif self.area.get_realized():self.report('Could not initialise OpenGL video.')
     def start(self):
@@ -110,11 +119,33 @@ class Player:
         def valid():return generation==self.generation and self.url is not None and bool(self.handle)
         def blocked(reason):
             if valid():
+                if self.retries:self.note('Reconnect blocked by provider policy')
                 self.stop()
                 self.report('Blocked  ·  '+reason)
         self.guard(self.ref,self.released.get(self.ref,0),valid,self.open_stream,blocked)
+    def reset_plan(self):
+        base=self.profile.get('buffer',self.prefs['buffer'])
+        self.adaptive=self.profile.get('adaptive',self.prefs['adaptive'])
+        self.plan=BufferPlan(base,self.recall(base) if self.adaptive and self.url else 0)
+        self.target=self.plan.target
+        self.set('cache-pause-wait',self.target)
+        if self.pipe and self.minutes:self.set('cache-secs',self.minutes*60+self.target)
+
+    def tune(self,healthy):
+        if not self.adaptive:return
+        if healthy:
+            learned=self.plan.advance()
+            if learned is not None:self.remember(self.plan.base,learned)
+        else:self.plan.stall()
+        if self.target==self.plan.target:return
+        self.target=self.plan.target
+        self.set('cache-pause-wait',self.target)
+        if self.minutes:self.set('cache-secs',self.minutes*60+self.target)
+        reason='Stable playback' if healthy else 'Playback stalled'
+        self.note(f'{reason}  ·  RAM buffer target {self.target}s')
+
     def configure(self,reset=True):
-        if reset:self.target=self.profile.get('buffer',self.prefs['buffer'])
+        if reset:self.reset_plan()
         self.set('cache-pause-wait',self.target)
         for key,value in playback_options(self.prefs|self.profile).items():self.set(key,value)
 
@@ -155,7 +186,7 @@ class Player:
         self.configure(False)
         self.signal=Signal();self.signature=-1
         self.set('af','@relay:lavfi=[astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=Peak_level]' if self.prefs['audio_loss'] else '')
-        self.frames=0;self.raised=False
+        self.frames=0;self.audio_at_stall=None;self.decoder_warning=0;self.resumed=False
         self.set('aid','auto');self.set('sid','auto')
         self.last_move=time.monotonic();self.previous=None;self.healthy=0
         self.report('Connecting…' if not self.retries else f'Reconnecting  ·  attempt {self.retries} of 3')
@@ -203,13 +234,21 @@ class Player:
             if now>=self.wait_until:self.start()
             return True
         if not self.pipe:return True
+        faults=bridge.video_faults(self.handle)
+        if faults&1:self.decoder_warning=now
+        if faults&2:self.pipe.timing_warning=now
         pos=self.get('video-pts')
         if pos<0:pos=self.get('time-pos')
         if pos>=0 and pos!=self.previous:
             reason=self.signal.check(self,now)
-            if reason and self.prefs['recover'] and self.retries<3:
+            if reason and self.prefs['recover']:
                 self.interrupt(reason,now);return True
-            self.raised=False;self.previous=pos;self.last_move=now;self.healthy+=1
+            if self.healthy==2 and self.retries and not self.resumed:
+                self.note(f'Playback resumed on attempt {self.retries}  ·  target {self.target}s')
+                self.resumed=True
+            self.audio_at_stall=None
+            self.previous=pos;self.last_move=now;self.healthy+=1
+            self.tune(True)
             if self.healthy>=60 and not self.signal.since:self.retries=0
             self.record('playing',self.pipe.bitrate)
             cache=self.get('demuxer-cache-duration')
@@ -219,23 +258,31 @@ class Player:
         else:
             self.healthy=0
             elapsed=now-self.last_move
-            if elapsed>2 and self.previous is not None and self.profile.get('adaptive',self.prefs['adaptive']) and not self.raised:
-                self.target=min(60,self.target+5);self.raised=True
-                self.set('cache-pause-wait',self.target)
+            if self.audio_at_stall is None:self.audio_at_stall=self.get('audio-pts')
+            if elapsed>2 and self.previous is not None:self.tune(False)
             limit=self.prefs['stall']+(self.target if self.previous is None or self.text('paused-for-cache')=='yes' else 0)
             closed=self.pipe.processes[-1].poll() is not None
             if self.previous is not None:self.record('stalled')
             if elapsed>2:self.report('Buffering…')
             if elapsed>=limit or (closed and elapsed>3):
-                self.interrupt('Connection closed' if closed else 'Video clock stopped',now)
+                audio=self.get('audio-pts')
+                reason=cause(self.pipe.processes[0].poll(),self.pipe.processes[-1].poll(),
+                             self.pipe.timing_warning>0 and now-self.pipe.timing_warning<limit+5,
+                             self.audio_at_stall>=0 and audio>self.audio_at_stall+.5,
+                             self.text('paused-for-cache')=='yes',
+                             self.decoder_warning>0 and now-self.decoder_warning<limit+5)
+                self.interrupt(reason,now)
         return True
 
     def interrupt(self,reason,now):
+        self.plan.stable=0
         self.incident(reason);self.disconnect()
         if self.record('failure'):return
         if self.prefs['recover'] and self.retries<3:
             self.retries+=1;delay=2**self.retries
             self.wait_until=now+delay
+            self.note(f'Retry {self.retries}/3 in {delay}s  ·  RAM target {self.target}s')
             self.report(f'{reason}  ·  retrying in {delay}s')
         else:
+            self.note('Three retries exhausted' if self.retries>=3 else 'Automatic reconnect is off')
             self.url=None;self.report('Stream stopped. Select the channel to retry.')

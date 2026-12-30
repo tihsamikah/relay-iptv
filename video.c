@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <unistd.h>
+#include <string.h>
 typedef struct {
     mpv_handle *m;
     mpv_render_context *rc;
@@ -64,7 +65,26 @@ double video_get(Video *v,const char *key){
     if(mpv_get_property(v->m,key,MPV_FORMAT_DOUBLE,&value)<0)return -1;
     return value;
 }
+/* Only expose categories to the UI. Never persist raw player messages. */
+int video_faults(Video *v) {
+    int flags=0;
+    for(int n=0;n<128;n++) {
+        mpv_event *e=mpv_wait_event(v->m,0);
+        if(e->event_id==MPV_EVENT_NONE)break;
+        if(e->event_id!=MPV_EVENT_LOG_MESSAGE)continue;
+        mpv_event_log_message *msg=e->data;
+        if(msg->log_level<=MPV_LOG_LEVEL_ERROR &&
+           (!strcmp(msg->prefix,"vd") || !strcmp(msg->prefix,"ad") ||
+            strstr(msg->prefix,"ffmpeg/video") || strstr(msg->prefix,"ffmpeg/audio")))
+            flags|=1;
+        if(strstr(msg->text,"Invalid audio PTS") || strstr(msg->text,"Invalid video timestamp") ||
+           strstr(msg->text,"timestamp discontinuity"))flags|=2;
+    }
+    return flags;
+}
 int video_load(Video *v,int fd){
+    mpv_request_log_messages(v->m,"warn");
+    video_faults(v);
     char path[64];
     snprintf(path,sizeof path,"fdclose://%d",fd);
     const char *cmd[]={"loadfile",path,"replace",NULL};
