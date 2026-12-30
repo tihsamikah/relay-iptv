@@ -148,7 +148,13 @@ class Recorder(Planner):
             if scheduled:first=max(span['start'],edge-max(2,time.time()-show[1]))
             if edge<=first:return False
             self.rec_failure="Check free space and recording folder permissions"
+            if self.rec_dir.exists() and not self.rec_dir.is_dir():
+                self.rec_failure='Recording destination is not a folder. Choose a folder in Settings.'
+                return False
             path=reserve(self.rec_dir,row[1],show[0])
+        except PermissionError:
+            self.rec_failure='Recording folder is not writable. Check folder permissions.'
+            return False
         except (OSError,IndexError,ValueError,KeyError,TypeError):return False
         self.rec_failure="Recorder could not open the output file"
         if bridge.video_dump(p.handle,str(first).encode(),str(edge).encode() if clip else b'no',bytes(path))<0:
@@ -444,6 +450,8 @@ class Recorder(Planner):
                 except OSError:size=0
                 active=item['status'] in ('Recording','Finalising')
                 status_text=item['status'] if size or active else 'Missing file'
+                if size and status_text=='Partial':status_text='Partial · file retained'
+                if size and status_text=='Saved' and (item.get('job') or {}).get('attempt'):status_text='Saved after retry'
                 stamp=clock(item['start'])+'   ·   '+item['channel']
                 info=f"{status_text}   ·   {duration(item['duration'])}   ·   {item['resolution']}   ·   {size/1048576:.1f} MiB"
                 card=add(box(True,5),label(('✓  ' if item['watched'] else '')+item['title'],'channel',True),

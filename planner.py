@@ -2,6 +2,7 @@
 from datetime import datetime,timedelta
 from bisect import bisect_left
 import shutil
+import os
 import time
 
 from gi.repository import Gtk,GLib
@@ -66,6 +67,18 @@ def plan(jobs,start,end):
     return sorted(result,key=lambda r:r[0]['start'])
 
 
+def exit_summary(jobs,pending,now):
+    upcoming=sorted([j for j in jobs if j['end']>now and j['start']<=now+900],key=lambda j:j['start'])
+    if pending:upcoming.insert(0,pending[0])
+    if not upcoming:return ''
+    details=[]
+    for job in upcoming[:4]:
+        clash=any(job is not other and overlap(job,other) for other in upcoming)
+        details.append(time.strftime('%H:%M',time.localtime(job['start']))+'   '+job['title']+('   ·   Conflict' if clash else ''))
+    if len(upcoming)>4:details.append(f'And {len(upcoming)-4} more')
+    return '\n'.join(details)
+
+
 def measured_rate(app,key):
     if app.playing and app.playing[0]==key and app.player.pipe:
         rate=app.player.pipe.bitrate
@@ -82,6 +95,7 @@ def estimate(rate,seconds):
 def available(app):
     try:
         parent=next(x for x in (app.rec_dir,*app.rec_dir.parents) if x.exists())
+        if not parent.is_dir() or not os.access(parent,os.W_OK|os.X_OK):return 0
         free=shutil.disk_usage(parent).free-RESERVE
         if app.prefs['quota']:
             free=min(free,app.prefs['quota']*GIB-inventory(app.archive,app.rec_dir,app.prefs,time.time())[0])

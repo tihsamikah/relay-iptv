@@ -173,6 +173,14 @@ def coverage(now):
             if has:
                 for sid,lang in c.execute('select id,lang from language_tags'):
                     if sid in tags:tags[sid].update(re.findall(r'\w+',lang.casefold()))
+    # Query each ordinary station once. Resolve custom assignments through the
+    # same merge path as the guide, including offsets and gap filling.
+    current_only=set()
+    if expiry:
+        with closing(lib.db('guide')) as guide:
+            current_only={sid for sid, in guide.execute(
+                'select id from epg where stop>? group by id having max(start)<=?',(now,now))}
+
     prior=defaultdict(set)
     for k,(ref,prefer,ident,shared) in links.items():
         if k in overrides and ident:
@@ -185,6 +193,13 @@ def coverage(now):
         columns={r[1] for r in c.execute('pragma table_info(ch)')}
         fields=','.join('ch.'+x if x in columns else "''" for x in ('provider','country','language'))
         data=c.execute('select ch.k,ch.name,ch.id,ch.g,'+fields+lib.channel_source(c,columns)+'order by ch.name collate nocase').fetchall()
+    corrected=set()
+    if expiry and (overrides or links):
+        with closing(lib.db('guide')) as guide,closing(lib.db('settings')) as state:
+            for key,_,orig,*_ in data:
+                if key not in overrides and key not in links:continue
+                entries=resolve(guide,state,key,orig,now,now+366*86400,True)
+                if entries and entries[0][1]<=now and len(entries)==1:corrected.add(key)
     siblings=defaultdict(set)
     for k,title,sid,g,provider,country,lang in data:
         target=overrides.get(k,(sid,0))[0]
@@ -222,5 +237,6 @@ def coverage(now):
                            k in overrides or token.isdigit() or len(token)<3 or
                            bool(re.search(r'\b(north|south|east|west|regional|local)\b',title,re.I)))
                 confidence='Review' if uncertain else 'Strong'
-        rows.append((k,name,provider,country,g,k in stars,status,confidence,suggestion,orig))
+        last=(k in corrected if k in overrides or k in links else sid in current_only)
+        rows.append((k,name,provider,country,g,k in stars,status,confidence,suggestion,orig,last))
     return rows

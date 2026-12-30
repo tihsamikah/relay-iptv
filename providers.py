@@ -184,6 +184,9 @@ class Providers:
                 available='No cache'
                 left=catalog.remaining(f,self.horizons,time.time(),t)
                 if t:available='Imported'
+                status_line,warning=catalog.guide_status(f,self.horizons if self.read('smart_epg',True) else {},time.time())
+                body.append(Gtk.Label(label=status_line,xalign=0,wrap=True,css_classes=['muted']))
+                if warning:body.append(label(warning,'editor-error'))
                 if left is not None:
                     low=left<=catalog.LOW_GUIDE
                     text=f"Typical coverage remaining   ·   {left//3600}h {left%3600//60:02}m"

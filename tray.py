@@ -103,7 +103,7 @@ class Desktop:
 
     def exit_relay(self):
         if self.capture:return self.guard_recording(self.exit_relay)
-        self.exiting=True;self.win.close()
+        self.quit_requested=True;self.win.close()
 
     def startup_file(self):
         return Path(os.getenv('XDG_CONFIG_HOME') or Path.home()/'.config')/'autostart'/'io.local.RelayIPTV.desktop'

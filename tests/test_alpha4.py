@@ -47,6 +47,12 @@ class GuideTests(unittest.TestCase):
         catalog.refresh(self.c,self.feeds,[('guide',str(path))],None,lambda _:None)
         return next(f for f in self.feeds if f['path']==str(path))
 
+    def test_current_only(self):
+        self.feed("short.xml",[("a",-60,60,"Now")])
+        self.assertTrue(epg.coverage(self.now)[0][-1])
+        self.feed("short.xml",[("a",-60,60,"Now"),("a",60,120,"Next")])
+        self.assertFalse(epg.coverage(self.now)[0][-1])
+
     def entries(self,a=-100,b=200):
         with closing(library.db('guide')) as c:
             return [(t,x-self.now,y-self.now) for t,x,y,*_ in epg.resolve(c,self.c,self.key,'a',self.now+a,self.now+b)]

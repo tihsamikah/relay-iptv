@@ -15,15 +15,22 @@ def run():
     player=SimpleNamespace(pipe=None,ref='fixture',released={},handle=None)
     player.disconnect=lambda:Player.disconnect(player)
     player.generation=0
+    from pathlib import Path
+    def resources():
+        rss=Path('/proc/self/status').read_text().split('VmRSS:')[1].split()[0]
+        return int(rss),len(os.listdir('/proc/self/fd'))
+    samples=[]
     with socket.socket() as server:
         server.bind(('127.0.0.1',0))
         server.listen()
         server.settimeout(4)
         previous=None
         try:
-            for i in range(501):
+            for i in range(1001):
                 old=player.pipe
+                children=list(old.processes) if old else []
                 Player.stop(player)
+                assert all(child.poll() is not None for child in children)
                 if old:
                     os.close(old.fd)
                     assert not old.processes
@@ -41,13 +48,16 @@ def run():
                     assert block
                     request+=block
                 assert request.startswith(f'GET /{i}.ts '.encode())
+                if i and i%100==0:samples.append(resources())
                 previous.sendall(b'HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\n\r\n')
         finally:
             if player.pipe:
                 os.close(player.pipe.fd)
                 Player.stop(player)
             if previous:previous.close()
-    print('PASS: 500 local channel handoffs, previous connection closed before each new request')
+    print('RSS KiB and open descriptors every 100 switches',samples)
+    assert samples[-1][1]<=samples[0][1]+2
+    print('PASS: 1000 local channel handoffs, previous connection closed before each new request')
 
 
 if __name__=='__main__':

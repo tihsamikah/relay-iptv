@@ -1,7 +1,7 @@
 """Offline guide coverage and approval-only consolidation."""
 from contextlib import closing
 import time
-from gi.repository import Gtk
+from gi.repository import Gtk,GLib
 from widgets import label,button,scroll,box,add,background,later,style
 from library import ROOT,db,by_key,query,SIZE
 from station import clear,multiline
@@ -43,7 +43,7 @@ class Review:
         data=[];selected={};checks=[];options=[]
         summary=label('Checking local schedules…','channel',True)
         bar=Gtk.ProgressBar()
-        mode=choice(['Needs attention','Strong matches','Review suggestions','Prior approvals','Provider','External','Shared','Missing','Expired','All channels'])
+        mode=choice(['Needs attention','Strong matches','Review suggestions','Prior approvals','Provider','External','Shared','Missing','Expired','All channels','Current only'])
         field=Gtk.SearchEntry(placeholder_text='Search channels',hexpand=True)
         fav=Gtk.CheckButton(label='Favourites')
         filters=[choice([t]) for t in ('All providers','All countries','All groups')]
@@ -70,16 +70,21 @@ class Review:
             totals=Counter(r[6] for r in scope)
             n=len(scope);good=n-totals['Missing']-totals['Expired']
             bar.set_fraction(good/n if n else 0)
+            bar.set_show_text(True)
+            bar.set_text(f'{100*good/n if n else 0:.1f}% covered   ·   {sum(r[10] for r in scope):,} current only')
             summary.set_text(f'{good:,} / {n:,} covered   ·   '+ '   ·   '.join(f'{totals[t]:,} {t.lower()}' for t in ('Provider','External','Shared','Missing','Expired'))+f'   ·   {sum(bool(r[8]) for r in scope):,} suggested')
+            summary.set_tooltip_text(summary.get_text())
             index=mode.get_selected()
             def include(r):
-                if index==0:return r[6] in ('Missing','Expired')
+                if index==0:return r[10] or r[6] in ('Missing','Expired')
+                if index==10:return r[10]
                 if index<=3:return r[7]==['','Strong','Review','Prior approval'][index]
                 return index==9 or r[6]==mode.get_selected_item().get_string()
             rows=[r for r in scope if include(r)]
             if page:items.append(button('Previous',lambda:draw(page=page-1)))
             for r in rows[page*50:page*50+50]:
-                k,name,provider,country,g,star,status,confidence,suggestion,orig=r
+                k,name,provider,country,g,star,status,confidence,suggestion,orig,last=r
+                if last:status+=" · Current only"
                 line=add(box(False,8),add(box(True,2),label(name,'channel',True),label(g+'   ·   '+status,'muted',True)))
                 if suggestion:
                     line.append(label(confidence+'   ·   '+suggestion[0],'live',True))
@@ -113,6 +118,31 @@ class Review:
                     later(recheck.set_sensitive,True)
             recheck.set_sensitive(False);save.set_sensitive(False);background(work)
         recheck=button('Recheck',scan)
+        guides=[f for f in self.feeds if f['kind']=='guide']
+        if guides:
+            source=choice([f['name'] for f in guides])
+            source.set_hexpand(True)
+            message=Gtk.Label(xalign=0,wrap=True)
+            refresh=button('Refresh guide',lambda:refresh_one())
+            def show_status(*_):
+                f=guides[source.get_selected()]
+                line,warning=catalog.guide_status(f,self.horizons if self.read('smart_epg',True) else {},time.time())
+                message.set_text(line+('   ·   '+warning if warning else '')+('   ·   '+f['error'] if f.get('error') else ''))
+                refresh.set_sensitive(f['enabled'] and not self.busy)
+            def refresh_one():
+                if self.busy:return
+                f=guides[source.get_selected()]
+                self.load([('guide',f['path'])])
+                message.set_text('Refreshing guide…');refresh.set_sensitive(False)
+                def finished():
+                    if not d.get_visible():return False
+                    if self.busy:return True
+                    guides[:]=[f for f in self.feeds if f['kind']=='guide']
+                    show_status();scan();return False
+                GLib.timeout_add(400,finished)
+            source.connect('notify::selected',show_status)
+            add(p,add(box(False,8),source,refresh),message)
+            show_status()
         add(p,summary,bar,add(box(False,8),field,mode,fav),add(box(False,8),*filters),scroll(items),
             add(box(False,8),recheck,label('Review regional and +1 variants individually.','muted',True),
                 button('Select strong on page',lambda:[w.set_active(True) for w in checks]),save))

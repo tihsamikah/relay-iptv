@@ -1,4 +1,5 @@
 """Allowlist for portable, non-secret v0.9 settings."""
+import re
 import base64
 import hashlib
 import json
@@ -8,7 +9,7 @@ import catalog
 import library
 
 FIELDS='kind ref name enabled hours icon colour priority shift profile alerts hide groups'.split()
-PREFS='show_news smart_epg series record_schedule starred preferred_country rank_language bindings groups_open providers_open size compact_size mini_size list_width guide_width maximized'.split()
+PREFS='track_defaults show_news smart_epg series record_schedule starred preferred_country rank_language bindings groups_open providers_open size compact_size mini_size list_width guide_width maximized'.split()
 
 
 def digest(data):
@@ -48,8 +49,12 @@ def thumbnail(path):
     return out.getvalue()
 
 
+def portable_key(key):
+    return key in PREFS or bool(re.fullmatch(r'subtitle/[0-9a-f]{32}',key))
+
+
 def collect(c,options):
-    prefs={k:json.loads(v) for k,v in c.execute('select key,value from prefs') if k in PREFS}
+    prefs={k:json.loads(v) for k,v in c.execute('select key,value from prefs') if portable_key(k)}
     for job in prefs.get('record_schedule',[]):
         job['art']=''
         if '://' in job['description']:job['description']=''
@@ -71,9 +76,14 @@ def validate(extra):
     def string(x):return isinstance(x,str) and len(x)<=16000 and '\x00' not in x
     require(set(extra)=={'prefs','feeds','logos'})
     p=extra['prefs']
-    require(set(p)<=set(PREFS))
+    require(all(portable_key(k) for k in p))
     for k,v in p.items():
-        if k.endswith('_size') or k=='size':require(len(v)==2 and all(number(x,1,30000) for x in v))
+        if k.startswith('subtitle/'):require(v is None or type(v) is bool)
+        elif k=='track_defaults':
+            from session_stats import languages
+            require(isinstance(v,dict) and set(v)=={'enabled','audio','sub'} and type(v['enabled']) is bool)
+            require(all(string(v[x]) and languages(v[x])==v[x] for x in ('audio','sub')))
+        elif k.endswith('_size') or k=='size':require(len(v)==2 and all(number(x,1,30000) for x in v))
         elif k.endswith('_width'):require(number(v,0,30000))
         elif k.endswith('_open') or k in ('maximized','show_news','smart_epg'):require(type(v)==bool)
         elif k=='bindings':require(isinstance(v,dict) and all(string(x) and x for x in v.values()))

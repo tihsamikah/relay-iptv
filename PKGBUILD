@@ -1,5 +1,5 @@
 pkgname=relay-iptv
-pkgver=1.0.0rc1
+pkgver=1.0.0rc2
 pkgrel=1
 pkgdesc='Desktop IPTV player with an XMLTV guide and a RAM-only live buffer'
 arch=(x86_64)

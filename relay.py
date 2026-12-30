@@ -139,7 +139,9 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         add(self.dates,self.intervals,button('Full guide',self.full_guide,'primary'))
         self.tools_row=tools
         self.pagination=add(box(False,8),self.position,self.init_undo(),self.prev,self.jump,self.next)
-        add(self.main,self.header,tools,self.notice,self.dates,self.axis,self.view,self.pagination)
+        self.recovery_actions=box(False,6)
+        self.recovery_actions.set_visible(False)
+        add(self.main,self.header,tools,self.notice,self.recovery_actions,self.dates,self.axis,self.view,self.pagination)
         self.foot=style(box(True),'footer');bar=box(False,12,10);self.foot.append(self.seek_bar());self.foot.append(bar);body.append(self.foot)
         self.track=label('Choose a channel to play','channel',True)
         self.detail=label('Select a channel or open the TV guide','muted',True)
@@ -192,6 +194,9 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.key_hints()
         self.win.present();background(self.worker)
         self.init_desktop()
+        self.unclean=self.read('session_open',False)
+        self.write('session_open',True)
+        self.connect('shutdown',self.shutdown_session)
         self.library()
         if not self.loaded:
             from welcome import first_run
@@ -211,11 +216,30 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
                 with contextlib.closing(db('guide')) as c:
                     if not epg.modern(c):kinds.append('guide')
             if kinds:self.rebuild(kinds=kinds)
+        if self.unclean:
+            self.log_notice('Unexpected shutdown','Check recording history and local databases.')
+            self.recovery_bar('Relay IPTV closed unexpectedly. Check recordings and library health.',None)
         self.scan_coverage()
         later(self.schedule)
         GLib.timeout_add_seconds(3,self.whats_new)
         GLib.timeout_add_seconds(30,self.initial_update)
         GLib.timeout_add_seconds(1800,self.periodic_update)
+    def shutdown_session(self,*_):
+        self.player.stop()
+        self.sync_idle(True)
+        if self.exiting:self.write('session_open',False)
+
+    def recovery_bar(self,text,row):
+        panel=self.recovery_actions
+        while child:=panel.get_first_child():panel.remove(child)
+        detail=label(text,'',True)
+        detail.set_tooltip_text(text);panel.append(detail)
+        if row:panel.append(button('Retry',lambda:self.play(row,force=True)))
+        else:panel.append(button('Health check',self.health_check))
+        add(panel,button('Settings',self.options),button('Diagnostics',self.diagnostics),
+            button('×',lambda:panel.set_visible(False),'flat','Dismiss'))
+        panel.set_visible(True)
+
     def status(self,text):
         self.detail.set_text(text)
         if text.startswith(('Blocked','Stream stopped','Could not start','OpenGL unavailable','Could not initialise')):
@@ -226,7 +250,9 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
                 job=self.pending_job[0];self.pending_job=None
                 if text.startswith('Blocked') or not self.retry_job(job,text):
                     self.announce('Recording missed',job['title']+' · '+text)
+            row=self.playing
             self.stop();self.detail.set_text(text)
+            self.recovery_bar(text,row)
     def sidebar_changed(self,paned,*_):
         width=paned.get_position()
         if self.side.get_visible() and width>=184 and width<paned.get_width()-100:
@@ -304,7 +330,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
             self.resume.set_visible(bool(last))
             if last:
                 self.track.set_text(last[1]);self.detail.set_text('Last watched   ·   '+last[2])
-                if not refresh and self.prefs['autoplay']:self.play(last)
+                if not refresh and not self.unclean and self.prefs['autoplay']:self.play(last)
     def draw_groups(self,start=0):
         while w:=self.groupbox.get_first_child():self.groupbox.remove(w)
         self.group_buttons={}
@@ -572,6 +598,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
             self.event('Keyring lookup failed')
             if self.player.url and not self.player.pipe:self.stop()
             self.detail.set_text('Unlock your keyring or sign in again under Providers → Add source.')
+            self.recovery_bar(self.detail.get_text(),row)
             return
         if self.manual_switch:
             self.primary=row[0];self.tried={row[0]};self.breaks=[]
@@ -580,11 +607,13 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.flush_quality()
         self.play_group=self.next_group
         self.playing=row;self.track.set_text(row[1]);self.next_guide=0;self.reveal()
+        self.recovery_actions.set_visible(False)
         self.history.clear()
         feed=self.feed_for(row[0])
         self.account=feed['ref'] if feed else self.account
         profile=feed['profile'] if feed else 0
         self.player.profile=list(PROFILES.values())[profile-1] if profile else {}
+        self.apply_tracks(False)
         self.paint_meter()
         self.controls(True);self.layout();self.player.play(url,self.account);self.sync_idle();self.player.area.grab_focus()
         if self.zap_target is not None:self.update(self.zap_target//SIZE,True)
@@ -632,12 +661,36 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.controls(False);self.layout();self.detail.set_text('Stopped')
         self.update(self.page,True)
     def close(self,*_):
-        if not self.exiting and self.tray_ready and self.prefs['hide_close']:
+        quitting=getattr(self,'quit_requested',False)
+        if not quitting and self.tray_ready and self.prefs['hide_close']:
             self.hide_to_tray();return True
+        self.quit_requested=False
         if self.capture:
             self.guard_recording(self.exit_relay);return True
-        if self.finalising:
-            GLib.timeout_add(350,lambda:(self.win.close(),False)[1]);return True
+        if self.finalising or self.busy:
+            if not getattr(self,'closing_pending',False):
+                self.closing_pending=True
+                self.notice.set_text('Finishing the current recording or library update before quitting…')
+                def complete():
+                    if self.finalising or self.busy:return True
+                    self.closing_pending=False
+                    self.exit_relay();return False
+                GLib.timeout_add(350,complete)
+            return True
+        from planner import exit_summary
+        warning=exit_summary(self.jobs,self.pending_job,time.time())
+        if warning and not getattr(self,'exit_confirmed',False):
+            if getattr(self,'exit_dialog',None):
+                self.exit_dialog.present();return True
+            d,p=self.dialog('Upcoming recordings',490)
+            self.exit_dialog=d
+            d.connect('close-request',lambda *_:setattr(self,'exit_dialog',None))
+            def leave():
+                d.close();self.exit_confirmed=True;self.exit_relay()
+            add(p,Gtk.Label(label='Relay IPTV must stay open to record. Due within 15 minutes:',wrap=True,xalign=0),
+                Gtk.Label(label=warning,wrap=True,xalign=0),
+                add(box(False,8),button('Keep open',d.close,'primary'),button('Review calendar',lambda:(d.close(),self.calendar_dialog())),button('Quit anyway',leave)))
+            d.present();return True
         if self.local_window:self.local_window.close()
         self.end_soak()
         self.exiting=True

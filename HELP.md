@@ -1,5 +1,11 @@
 # Troubleshooting
 
+## Subtitles
+Press S to toggle subtitles on this channel. In Settings → Playback → Subtitles and preferred languages, select Use default to follow the global switch. Some streams have no subtitle tracks.
+
+## Missing future programmes
+In Guide coverage, choose Current only. Check the last successful update and refresh the affected source. If a refresh succeeds and future listings are still missing, check the source schedule and channel mapping.
+
 ## Frozen video or buffering
 Press I while watching to inspect the buffer, bitrate and dropped frames. If the buffer repeatedly empties, try Maximum stability under Settings → Playback. Check the provider limit before restarting. Diagnostics lists recent interruption types. A timestamp warning with smooth playback needs no action.
 

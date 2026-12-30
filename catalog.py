@@ -88,19 +88,37 @@ def remaining(feed,horizons,now,loaded):
     return max(0,int(sample[1]+feed['shift']*60-now))
 
 
+def next_refresh(f,loaded,horizons=None):
+    if not f['enabled'] or not f['hours']:return None
+    guide=f['kind']=='guide'
+    attempt=f.get('attempt',0)
+    when=max(loaded+f['hours']*3600,attempt+(3600 if guide else 1800))
+    sample=(horizons or {}).get(f['ref'])
+    if guide and sample and sample[0]==loaded:
+        early=max(sample[1]+f['shift']*60-LOW_GUIDE,max(loaded,attempt)+EARLY_COOLDOWN)
+        when=min(when,early)
+    return when
+
+
 def due(feeds,now,horizons=None):
     jobs=[]
     for f in feeds:
         if not f['enabled'] or not f['hours']:continue
-        guide=f['kind']=='guide'
-        attempt=f.get('attempt',0)
-        if now-attempt<(3600 if guide else 1800):continue
-        loaded=metadata(f)[1]
-        scheduled=now-loaded>=f['hours']*3600
-        left=remaining(f,horizons or {},now,loaded) if guide else None
-        early=(left is not None and left<=LOW_GUIDE and now-max(loaded,attempt)>=EARLY_COOLDOWN)
-        if scheduled or early:jobs.append((f['kind'],f['path']))
+        if next_refresh(f,metadata(f)[1],horizons)<=now:
+            jobs.append((f['kind'],f['path']))
     return jobs
+
+
+def guide_status(f,horizons,now):
+    def stamp(t):return time.strftime('%d %b %H:%M',time.localtime(t)) if t else '—'
+    count,loaded=metadata(f)
+    when=next_refresh(f,loaded,horizons)
+    next_time=('Disabled' if not f['enabled'] else 'Manual' if when is None else
+               'Due' if when<=now else stamp(when))
+    failed=f.get('last_failure') or (f.get('attempt') if f.get('error') else None)
+    previous=f.get('previous_count',0)
+    warning=f'Listings down {100*(1-count/previous):.0f}% ({previous:,} → {count:,})' if previous and count<=previous*.7 else ''
+    return f'Next {next_time}   ·   Last success {stamp(loaded)}   ·   Last failure {stamp(failed)}',warning
 
 
 def source_map(keys):
@@ -181,13 +199,18 @@ def refresh_sources(c,feeds,jobs,login,report,days):
         feed=next((f for f in feeds if f['kind']==kind and f['ref']==ref),None)
         new=feed is None
         if new:feed=new_feed(kind,path,sum(f['kind']==kind for f in feeds),24 if path.startswith('xc:') else 0)
+        if feed.get('error'):feed.setdefault('last_failure',feed.get('attempt',0))
         feed['attempt']=time.time()
         try:
+            if kind=='guide':previous=metadata(feed)[0]
             stage=f"{index}/{len(jobs)}  ·  {feed['name']}"
             report(stage+'  ·  Reading…')
             n=lib.build(kind,path,lambda n:report(f"{stage}   ·   {n:,}"),login,destination=cache(feed),snapshot=kind=='channels',
                         filters=feed.get('filters',{}),shift=feed['shift'],protect=not new and kind=='guide' and cache(feed).exists())
             if kind=='guide':
+                feed['previous_count']=previous
+                if previous and n<=previous*.7:
+                    messages.append(f"Check {feed['name']} · listings down {100*(1-n/previous):.0f}%")
                 feed.pop('pending',None)
                 feed['downloads']=feed.get('downloads',0)+1
             if new:feeds.append(feed)
@@ -198,6 +221,7 @@ def refresh_sources(c,feeds,jobs,login,report,days):
         except Exception:
             failed=True
             if feed.get('pending'):feeds.remove(feed)
+            feed['last_failure']=time.time()
             feed['error']='Refresh failed. Check source, connection or keyring.'
             messages.append(feed['name']+'   ·   '+feed['error'])
             if login and kind=='channels':break

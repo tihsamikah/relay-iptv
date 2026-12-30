@@ -96,6 +96,7 @@ class Preferences:
                     fields[k].set_value(v)
         layouts.connect('notify::selected',preset)
         page('Playback')
+        body.append(button('Subtitles and preferred languages',self.track_settings))
         body.append(button('Playback profiles and tracks',self.advanced))
         option('recover','Reconnect after a freeze or disconnect')
         option('stall','Freeze timeout (seconds)',(5,90,1))

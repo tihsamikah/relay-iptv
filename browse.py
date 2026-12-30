@@ -85,7 +85,7 @@ class Browse:
         .title link,.title link:visited {{color:{ink};text-decoration-line:none;}}
         .title link:hover,.title link:focus {{color:{accent if self.prefs['theme']==2 else '#b8aaff'};text-decoration-line:underline;}}
         tooltip,tooltip.background,tooltip label {{background:#11141c;color:#fff;}}
-        tooltip.background {{padding:6px 9px;border:1px solid #505875;border-radius:8px;}}
+        tooltip.background {{padding:{round(7*scale)}px {round(10*scale)}px;border:1px solid #505875;border-radius:8px;}}
         button.nav.active,button.nav.active:hover,button.nav.active:focus {{background:{accent};color:white;}}
         button.nav.active label,button.nav.active .num,button.nav.active .play {{color:white;}}
         dropdown > button > box > stack,dropdown > button stack > row,
@@ -94,7 +94,7 @@ class Browse:
             background:transparent;color:inherit;border:none;box-shadow:none;}}
         dropdown > button:hover {{background:shade({surface},{.93 if self.prefs['theme']==2 else 1.5});color:{ink};}}
         dropdown > button:checked,dropdown > button:checked label {{background:{accent};color:white;}}
-        dropdown > button:focus-visible {{outline:2px solid {accent};outline-offset:-2px;}}
+        button:focus-visible,row:focus-visible,dropdown > button:focus-visible,entry:focus-visible,switch:focus-visible {{outline:2px solid {accent};outline-offset:-2px;}}
         '''
         self.css_extra.load_from_string(css)
 

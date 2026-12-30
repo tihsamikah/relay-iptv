@@ -65,7 +65,8 @@ class Viewing:
         self.metrics={}
         for section,keys in [('VIDEO',('Resolution','Frame rate','Video','Decoder')),
                              ('AUDIO',('Audio','Sample rate','Channels')),
-                             ('PERFORMANCE',('Playback','Health','Bitrate','Buffer','Frames','Dropped frames','Reconnects'))]:
+                             ('PERFORMANCE',('Playback','Health','Bitrate','Buffer','Frames','Dropped frames','Reconnects')),
+                             ('THIS SESSION',('Watching time','Availability','Buffering incidents','Total buffering','Longest interruption','Timing warnings','Average bitrate'))]:
             title=label(section,'live');title.set_margin_top(5);panel.append(title)
             for key in keys:
                 value=label('—','channel',True);value.set_xalign(1)
@@ -137,6 +138,7 @@ class Viewing:
         if frames and dropped>=0:drop+=f'  ({100*dropped/frames:.2f}%)'
         health=('Stable' if buffer>=2 else 'Low buffer' if buffer>=0 else 'Live') if state=='Playing' else state
         if sample:
+            p.session.sample(time.monotonic(),state,bitrate)
             self.history.append((round(max(0,buffer),2),round(max(0,bitrate)/1e6,3),int(max(0,dropped))))
         if not self.stats.get_visible():return
         self.refresh_graphs(self.info_graphs)
@@ -147,6 +149,7 @@ class Viewing:
                 p.text('audio-params/channels') or '—',state,health,
                 fmt(bitrate/1e6,' Mb/s',2) if bitrate>0 else '—',
                 fmt(buffer,' s',1) if buffer<3600 else '—',fmt(frames),drop,str(getattr(p,'reconnections',0))]
+        values.extend(p.session.values())
         for w,v in zip(self.metrics.values(),values):w.set_text(v)
 
     def toggle_stats(self):

@@ -1,5 +1,21 @@
 # Relay IPTV changelog
 
+## 1.0.0-rc.2
+
+New features
+- Save subtitle defaults, channel exceptions and preferred languages. Press S to toggle subtitles on the current channel.
+- Press I for viewing time, availability, interruptions, timing warnings and average bitrate.
+- Find channels with only a current listing, check guide refresh times and refresh individual sources from Guide coverage.
+
+Improvements
+- Scale tooltip padding and highlight keyboard focus across themes.
+- See clearer playback failures and retry without re-entering a channel address.
+- Review upcoming recordings and scheduling conflicts before quitting. Distinguish retained partial files from recordings saved after a retry.
+
+Fixes
+- Preserve subtitle choices on reconnect and across upgrades. Subtitles start off unless enabled.
+- Wait for library updates and recording finalisation before quitting. Offer health checks after an unexpected shutdown.
+
 ## 1.0.0-rc.1
 
 New features
@@ -34,7 +50,7 @@ Fixes
 ## 1.0.0-alpha.5
 
 - Added a recording calendar, conflict review, schedule priorities, bitrate estimates and live channel warnings.
-- Improved episode recognition and series cancellation. Scheduled retries preserve playable partial files and report recording outcomes.
+- Improved episode recognition and series cancellation. Scheduled retries preserve retained partial files and report recording outcomes.
 - Added guided first-run setup for providers, listings, language, playback, RAM and recording preferences. Existing libraries skip setup.
 
 ## Alpha 4 fixes

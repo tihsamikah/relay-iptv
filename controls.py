@@ -4,7 +4,7 @@ from widgets import add,box,button,label,scroll,style
 
 KEYS={
  'General':{'Shortcuts':'F1','Help':'<Control>F1','Settings':'<Control>comma','Find channels':'<Control>f','Select page':'<Control>a','Mute':'m'},
- 'Playback':{'Record':'<Control>r','Browse full screen':'b','Sleep timer':'<Control>t','Pause / resume':'space','Restart stream':'r','Stream information':'i','Full screen':'f',
+ 'Playback':{'Toggle subtitles':'s','Record':'<Control>r','Browse full screen':'b','Sleep timer':'<Control>t','Pause / resume':'space','Restart stream':'r','Stream information':'i','Full screen':'f',
              'Picture in picture':'p','Previous channel':'l','TV guide':'g'},
  'Timeshift':{'Rewind':'j','Forward':'k','Go live':'End'},
  'Video focus or full screen':{'Next channel':'Up','Channel back':'Down','Volume up':'Right','Volume down':'Left'}}
@@ -138,7 +138,7 @@ class Controls:
             char=chr(Gdk.keyval_to_unicode(key))
             if char in '0123456789':self.number_input(char);return True
         if self.playing:
-            actions.update({'Record':self.record_dialog,'Sleep timer':self.timer_dialog})
+            actions.update({'Toggle subtitles':self.toggle_subtitles,'Record':self.record_dialog,'Sleep timer':self.timer_dialog})
             if self.full:actions['Browse full screen']=self.drawer_open
             actions.update({'Full screen':self.fullscreen,'Pause / resume':self.pause,
                 'Picture in picture':self.picture,'Restart stream':self.restart,'Stream information':self.toggle_stats,
