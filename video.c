@@ -29,7 +29,8 @@ Video *video_create(void) {
         {"osd-level","0"},{"keep-open","no"},{"load-scripts","no"}
     };
     for(size_t i=0;i<sizeof(opts)/sizeof(*opts);++i)
-        mpv_set_option_string(v->m,opts[i][0],opts[i][1]);
+        if(mpv_set_option_string(v->m,opts[i][0],opts[i][1])<0 &&
+           strcmp(opts[i][0],"cache-on-disk")==0)goto bad;
     if(mpv_initialize(v->m)<0)goto bad;
     mpv_opengl_init_params gl={.get_proc_address=resolve};
     mpv_render_param params[]={{MPV_RENDER_PARAM_API_TYPE,MPV_RENDER_API_TYPE_OPENGL},

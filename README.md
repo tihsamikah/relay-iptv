@@ -1,8 +1,14 @@
-# Relay IPTV v1.0.0 Beta 1
+# Relay IPTV v1.0.0 Beta 2
 
 Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG-TS channels in the main window. It uses libmpv for rendering, FFmpeg for timestamp correction and curl for the stream connection. It uses the first video track and passes through compatible audio and subtitle tracks. HLS playlists, DRM, catch-up and on-demand libraries are outside this version’s playback support.
 
-## Testing Beta 1
+## Testing Beta 2
+
+- Press **B** in full screen to open an unfiltered side guide. Type to search, press **Down** for results or **Esc** to close. The opening key works normally in search after release.
+- Refresh while viewing a filtered group. Relay reports the source number and indexing stage. Existing channels remain available while the replacement is built.
+- In **Diagnostics → Stability test**, select 8 or 24 hours, then start the test while watching normally. Close the dialog and leave Relay running. Export the report afterwards. Check active time, interruptions, peak local streams, disk-cache samples, idle guard gaps and memory change after 600 active samples. A memory increase can reflect a filling timeshift buffer. Check trends only after it fills. An idle guard request alone cannot confirm physical display behaviour.
+- For offline release checks, run `./build.sh`, `python -m unittest discover -s tests`, `PYTHONPATH=. python benchmarks/library_speed.py` and `PYTHONPATH=. python benchmarks/switches.py`. The last check uses local sockets and real curl/FFmpeg teardown without provider access or video rendering.
+
 
 - Open **?** beside Settings or press **Ctrl+F1** for searchable offline help, troubleshooting, release notes and updates. **F1** opens keyboard shortcuts. Use **Shift+F10** or the Menu key on a focused channel for its context menu.
 - **Settings → About** shows the version, build and installation type. Management windows remember their size. The full guide and playlist editor also remember maximisation. KDE controls placement on Wayland.
@@ -12,7 +18,7 @@ Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG
 
 ### Arch Linux and CachyOS
 
-Build with **makepkg -s** from the complete trusted source checkout as a regular user. The PKGBUILD uses the local files in that checkout. Install the resulting package with **sudo pacman -U ./relay-iptv-1.0.0beta1-1-x86_64.pkg.tar.zst**. Launch **Relay IPTV** from KDE or run **relay-iptv**. For a per-user installation, keep using **./install.sh**. Choose one installation method to avoid duplicate desktop entries.
+Build with **makepkg -s** from the complete trusted source checkout as a regular user. The PKGBUILD uses the local files in that checkout. Install the resulting package with **sudo pacman -U ./relay-iptv-1.0.0beta2-1-x86_64.pkg.tar.zst**. Launch **Relay IPTV** from KDE or run **relay-iptv**. For a per-user installation, keep using **./install.sh**. Choose one installation method to avoid duplicate desktop entries.
 
 Quit Relay including its tray before maintenance. The per-user installer saves a verified copy of the app and databases in the Relay data directory. For Pacman, run **relay-iptv --backup** before upgrading and retain the previous package. A version change also triggers a database snapshot before first-launch migrations. Rollback directories contain private data. Keep them local.
 

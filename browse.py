@@ -57,9 +57,23 @@ class Browse:
             .live {color:#086450;} .star {color:#945600;}
             .hud,.hud button,.hud .muted,.hud .num,.hud .cap {color:white;}
             .hud button {background:#292e40;} .hud.information {background:#121520;} .hud viewport,.hud scrolledwindow {background:transparent;color:white;} .hud .live {color:#86ead1;}'''
+        # GTK themes can paint the calendar grid and popover separately.
+        surface=('#191c25','#000000','#ffffff')[self.prefs['theme']]
+        ink,dim,edge=('#19233a','#526080','#c8cfe3') if self.prefs['theme']==2 else ('#f0f1fa','#a5acc1','#434959')
+        css+=f"""
+        calendar,calendar grid,calendar header,popover contents,popover modelbutton,
+        dropdown popover listview,dropdown popover row,searchentry {{
+            background:{surface};color:{ink};border-color:{edge};}}
+        calendar {{padding:8px;border:1px solid {edge};border-radius:10px;}}
+        calendar label {{color:{ink};}}
+        calendar label.other-month,calendar label.day-number.other-month {{color:{dim};opacity:.76;}}
+        calendar label.today {{outline:1px solid {dim};outline-offset:-1px;}}
+        calendar label,calendar button {{padding:4px;}}
+        popover modelbutton:hover,dropdown popover row:hover {{background:alpha({ink},.12);}}
+        """
         accent=['#7459dc','#1867bf','#087361','#b23466'][self.prefs['accent']]
         css+=f'''button.primary,button.active,button:checked,stackswitcher button:checked,
-        stacksidebar row:selected,scale highlight,switch:checked {{background:{accent};color:white;}}
+        calendar label:selected,calendar label.day-number:selected,dropdown popover row:selected,stacksidebar row:selected,scale highlight,switch:checked {{background:{accent};color:white;}}
         button.primary:hover,button.active:hover {{background:shade({accent},1.12);}}
         entry:focus-within {{border-color:{accent};}}
         button,entry {{padding:{round(7*scale)}px {round(12*scale)}px;}}

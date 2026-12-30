@@ -88,6 +88,9 @@ def validate(extra):
                     require(all(number(job[x],0,5400) for x in ('lead','tail')))
                 else:
                     require(all(string(job[x]) for x in ('channel','art','description')) and not job['art'])
+                    shifts=job.get('dst_shift',{})
+                    require(isinstance(shifts,dict) and set(shifts)<={'start','end'}
+                            and all(number(value,-86400,86400) for value in shifts.values()))
                     require(number(job['repeat'],0,2) and number(job['start'],0,32503680000))
                     require(number(job['end'],job['start']+1,32503680000) and string(job.get('episode','')))
     for f in extra['feeds']:

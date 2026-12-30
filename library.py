@@ -110,7 +110,7 @@ def records(kind,path,login,stations,languages=None):
     with source(path) as f:
         yield playlist(f,path) if kind=='channels' else programmes(f,stations,languages)
 
-def build(kind,path,report=lambda n:None,login=None,destination=None,filters=None,shift=0,protect=False):
+def build(kind,path,report=lambda n:None,login=None,destination=None,filters=None,shift=0,protect=False,snapshot=False):
     assert kind in ('channels','guide')
     fd,tmp=tempfile.mkstemp(dir=ROOT)
     os.close(fd)
@@ -133,7 +133,11 @@ def build(kind,path,report=lambda n:None,login=None,destination=None,filters=Non
                         c.executemany(sql,batch);batch.clear();report(count)
                 c.executemany(sql,batch)
             if not count:raise ValueError()
-            if channels:
+            if channels and snapshot:
+                # Provider snapshots are streamed in row order during publication.
+                # Only the merged library needs persistent search and key indexes.
+                c.execute('create table groups as select g,count(*) n from ch group by g')
+            elif channels:
                 c.executescript('create index names_idx on ch(fold);create index groups_idx on ch(g);create index key_idx on ch(k);create table groups as select g,count(*) n from ch group by g order by g collate nocase;')
                 prev=info('channels') if destination is None else None
                 insights.compare(c,ROOT/'channels.db' if prev and prev[0]==path else None)
@@ -260,7 +264,24 @@ def query(mode,group,term,page,token,window=None,span=7200):
     with contextlib.closing(db('channels')) as c:
         c.set_progress_handler(lambda: int(not token()),2000)
         fields,sql,order,args=selection(c,mode,group,term)
-        total=c.execute('select count(*)'+sql,args).fetchone()[0]
+        # For selective searches read just the compact name index once, then
+        # look up the matching page by rowid. Bound memory for common terms.
+        ids=None
+        if (term.strip() and sql.startswith(' from ch where instr(ch.fold,')
+                and order==' order by ch.rowid'
+                and c.execute("select 1 from sqlite_master where type='index' and name='names_idx'").fetchone()):
+            scan=c.execute('select rowid'+sql.replace(' from ch ',' from ch indexed by names_idx ',1),args)
+            ids=scan.fetchmany(SIZE+1)
+            scan.close()
+            if len(ids)>SIZE:ids=None
+        if ids is not None:
+            total=len(ids)
+            args=[r[0] for r in ids]
+            sql=' from ch where rowid in ('+','.join('?' for _ in ids)+')'
+        elif sql==' from ch ':
+            total=c.execute('select total from info').fetchone()[0]
+        else:
+            total=c.execute('select count(*)'+sql,args).fetchone()[0]
         page=max(0,min(page,(total-1)//SIZE))
         rows=c.execute(fields+sql+order+' limit ? offset ?',args+[SIZE,page*SIZE]).fetchall()
     shows={}

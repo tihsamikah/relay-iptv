@@ -1,5 +1,6 @@
 """Private feed snapshots and atomically published browsing databases."""
 import hashlib
+import copy
 import json
 import os
 import sqlite3
@@ -118,15 +119,41 @@ def merge_channels(c,active,primary,previous):
 
 
 def refresh(c,feeds,jobs,login,report,days=0):
-    changed=set();messages=[]
+    # A failed merge or settings commit must not promote a broken snapshot
+    # on a later refresh. Hard links keep the previous files without copying.
+    jobs=list(jobs)
+    original=copy.deepcopy(feeds)
+    paths=set()
     for kind,path in jobs:
+        ref=provider.identity(path)
+        feed=next((f for f in feeds if f['kind']==kind and f['ref']==ref),None)
+        paths.update((cache(feed or new_feed(kind,path,0)),lib.ROOT/(kind+'.db')))
+    with tempfile.TemporaryDirectory(dir=lib.ROOT) as folder:
+        backups={p:Path(folder)/p.name for p in paths}
+        for p,backup in backups.items():
+            if p.exists():os.link(p,backup)
+        try:
+            return refresh_sources(c,feeds,jobs,login,report,days)
+        except Exception:
+            feeds[:]=original
+            for p,backup in backups.items():
+                if not backup.exists():p.unlink(missing_ok=True)
+                elif not p.exists() or not p.samefile(backup):os.replace(backup,p)
+            raise
+
+
+def refresh_sources(c,feeds,jobs,login,report,days):
+    changed=set();messages=[];failed=False
+    for index,(kind,path) in enumerate(jobs,1):
         ref=provider.identity(path)
         feed=next((f for f in feeds if f['kind']==kind and f['ref']==ref),None)
         new=feed is None
         if new:feed=new_feed(kind,path,sum(f['kind']==kind for f in feeds),24 if path.startswith('xc:') else 0)
         feed['attempt']=time.time()
         try:
-            n=lib.build(kind,path,lambda n:report(f"{feed['name']}   ·   {n:,}"),login,destination=cache(feed),
+            stage=f"{index}/{len(jobs)}  ·  {feed['name']}"
+            report(stage+'  ·  Reading…')
+            n=lib.build(kind,path,lambda n:report(f"{stage}   ·   {n:,}"),login,destination=cache(feed),snapshot=kind=='channels',
                         filters=feed.get('filters',{}),shift=feed['shift'],protect=not new and kind=='guide' and cache(feed).exists())
             if kind=='guide':
                 feed.pop('pending',None)
@@ -137,11 +164,14 @@ def refresh(c,feeds,jobs,login,report,days=0):
             if kind=='channels' and login and not lib.xtream.remember(login):
                 messages.append('Login available for this session only')
         except Exception:
+            failed=True
             if feed.get('pending'):feeds.remove(feed)
             feed['error']='Refresh failed. Check source, connection or keyring.'
             messages.append(feed['name']+'   ·   '+feed['error'])
             if login and kind=='channels':break
-    for kind in sorted(changed):publish(kind,feeds,days)
+    for kind in sorted(changed):
+        report('Indexing '+kind+'…')
+        publish(kind,feeds,days)
     save(c,feeds)
     if 'channels' in changed:
         import playlist
@@ -150,7 +180,8 @@ def refresh(c,feeds,jobs,login,report,days=0):
             if count:messages.append(f'{count:,} automatic playlist edits')
         except Exception:
             messages.append('Library updated. Automatic edits failed. Review saved rules.')
-    return '   /   '.join(messages)
+    return ('Refresh complete  ·  ' if changed and not failed
+            else 'Refresh incomplete  ·  Previous data kept for failed sources.  ')+'   /   '.join(messages)
 
 
 def perspective(c,columns,mode,filters,args):

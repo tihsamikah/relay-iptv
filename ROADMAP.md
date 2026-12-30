@@ -1,6 +1,6 @@
 # Relay IPTV desktop roadmap
 
-**v1.0.0 Beta 1 is available for testing.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
+**v1.0.0 Beta 2 is available for testing.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
 
 The starting point is [v0.9.0](https://github.com/tihsamikah/relay-iptv/tree/v0.9.0), with libmpv and FFmpeg for playback and 47 automated tests passing at release. The checklist below includes enhancements to existing features and checks to repeat before release.
 
@@ -16,13 +16,18 @@ Alpha 1 checks used muted local video on KDE Wayland. The desktop reported an ac
 | Alpha 4 | EPG 2.0, alternate guide sources and matching |
 | Alpha 5 | Recording reliability, conflict management and first-run setup |
 | Beta 1 | Arch packaging, updates, documentation and troubleshooting |
+| Beta 2 | Library performance, theme and shortcut fixes, refresh, playback and recording reliability |
 | RC1 | Integration tests, upgrade rehearsal and extended playback testing |
 | v1.0 stable | Release after reviewing the acceptance results and resolving blockers |
 
-## Beta 1 feedback for the next build
+## Beta 2 fixes and checks
 
-- [ ] **Recording calendar** — In the Light theme, the date grid stays black. Match the grid, headings, navigation and selected date to the active theme. Check the TV guide date picker too, and verify Light, Dark and OLED.
-- [ ] **Full-screen side guide** — Pressing `B` opens On now & next and also types a “b” into search, filtering the list. Open with an empty, focused search field and an unfiltered list. Check remapped shortcuts and confirm that typing “b” afterwards works normally.
+- [x] **Recording calendar** — In the Light theme, the date grid stays black. Match the grid, headings, navigation and selected date to the active theme. Check the TV guide date picker too, and verify Light, Dark and OLED.
+- [x] **Full-screen side guide** — Pressing `B` opens On now & next and also types a “b” into search, filtering the list. Open with an empty, focused search field and an unfiltered list. Check remapped shortcuts and confirm that typing “b” afterwards works normally.
+
+Beta 2 checks used generated data and a local transport stream. With 500,000 channels, the median selective query took 18.18 ms (Beta 1 took 53.78 ms) and the first unfiltered page took 0.44 ms (previously 1.07 ms). These are database timings from one machine. Group queries remained under 0.5 ms. The loopback check completed 500 connection handoffs. A forced disconnect preserved a playable partial recording and playback resumed. Refresh preserved the current stream, group, search and scroll position.
+
+Before RC1, run the 8–24 hour viewing test in the README, check desktop idle behaviour and review memory after the RAM buffer fills. Keep the transparent guide overlay for v1.1.
 
 ## Desktop and privacy commitments
 
@@ -54,7 +59,7 @@ The v0.9 migration handled 53,936 channels, 33,337 visible channels and 286,389 
 - [ ] Measure and improve startup, channel search, group navigation and scrolling.
 - [ ] Reduce memory use, improve logo caching and eliminate unnecessary database writes.
 - [ ] Process incoming playlists and database maintenance in the background. Use incremental updates where practical.
-- [ ] Keep the existing library searchable and playback uninterrupted during refresh.
+- [x] Keep the existing library searchable and playback uninterrupted during refresh.
 - [x] Benchmark synthetic playlists at 50,000, 100,000, 250,000 and 500,000 channels.
 
 ## 4. Advanced playlist editor

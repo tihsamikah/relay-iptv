@@ -251,6 +251,7 @@ class Preferences:
         if not row:native.set_active(True)
         draw();d.present()
     def read_groups(self):
+        self.group_buttons=None
         self.labels=dict(self.state.execute('select g,title from labels'))
         self.ranks={(k,n):r for k,n,r in self.state.execute('select kind,item,rank from ordering')}
         self.rules=self.state.execute('select scope,term from rules order by scope,term').fetchall()

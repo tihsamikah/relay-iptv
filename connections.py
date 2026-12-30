@@ -92,6 +92,7 @@ class Connections:
         wait = max(0, released + policy['delay'] - time.monotonic()) if released else 0
 
         def decide(usage, retry):
+            if not valid():return
             current = self.policy(ref)
             reason = usage.reason(current['limit'], current['strict'])
             if reason and retry and usage.active and not usage.denied:

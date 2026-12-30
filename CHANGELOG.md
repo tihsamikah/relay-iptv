@@ -1,5 +1,16 @@
 # Relay IPTV changelog
 
+## 1.0.0-beta.2
+
+- Matched calendars, popovers and dropdowns to Light, Dark and OLED themes.
+- Fixed the full-screen guide opening key leaking into search. Down moves to results. Esc dismisses Stream Information first. Restoring shortcuts resolves duplicate and reserved keys.
+- Accelerated selective name searches and unfiltered counts, reused group buttons, prioritised recently used logos and removed redundant provider indexes.
+- Added per-source refresh progress, protected previous snapshots on publication failure and preserved scroll position with an active search.
+- Shortened recovery when the network fails with an empty buffer. Allow a brief timestamp correction window. Require RAM-only packet caching.
+- Discard stale connection checks and show the age of provider readings and any lower effective limit in Diagnostics.
+- Check recording space before switching channels. Explain missed recordings and preserve local repeat times across daylight-saving gaps.
+- Added offline tests, a loopback handoff benchmark and stability measurements for memory after warm-up, disk cache and idle inhibition.
+
 ## 1.0.0-beta.1
 
 - Added a native Arch package and per-user upgrade, backup, rollback and removal tools.

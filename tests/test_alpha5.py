@@ -126,7 +126,7 @@ class RecordingTests(unittest.TestCase):
         low=dict(slot(100,300),title='Low')
         high=dict(slot(100,200,2),title='High')
         row=('news','News')
-        app=SimpleNamespace(jobs=[low,high],warned_jobs=set(),playing=row,capture=None,
+        app=SimpleNamespace(rec_dir=library.ROOT,prefs=defaults,jobs=[low,high],warned_jobs=set(),playing=row,capture=None,
                             player=SimpleNamespace(pipe=object()),pending_job=None,resolving=False,
                             start_recording=Mock(return_value=True),request=1,play=Mock(),announce=Mock(),write=Mock())
         with patch('recorder.time.time',return_value=110),patch('recorder.by_key',return_value=row):

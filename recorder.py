@@ -1,6 +1,6 @@
 """One recorder sharing the active demuxer. Schedules use local wall time."""
 from contextlib import closing
-from planner import Planner,PRIORITIES,RESERVE,advance,conflict,overlap,plan,forecast,retry
+from planner import available,Planner,PRIORITIES,RESERVE,advance,conflict,overlap,plan,forecast,retry
 import json,os,re,shutil,subprocess,time
 from pathlib import Path
 from gi.repository import Gtk,GLib,Gio
@@ -231,10 +231,11 @@ class Recorder(Planner):
             try:
                 path=Path(c['item']['path']);size=path.stat().st_size
                 if size!=c['size']:c.update(size=size,changed=now)
-                bad=(self.player.pipe is not c['pipe'] or shutil.disk_usage(path.parent).free<RESERVE
+                free=shutil.disk_usage(path.parent).free
+                bad=(self.player.pipe is not c['pipe'] or free<RESERVE
                      or now-c['changed']>max(25,self.prefs['stall']+5))
                 reason=('Stream closed' if self.player.pipe is not c['pipe'] else 'Low disk space'
-                        if shutil.disk_usage(path.parent).free<RESERVE else 'No new video packets')
+                        if free<RESERVE else 'No new video packets')
                 if now>=c.get('check',0):
                     c['check']=now+3
                     if self.at_limit():bad=True;reason='Recording storage limit reached'
@@ -273,10 +274,17 @@ class Recorder(Planner):
             if winner:
                 self.announce('Recording missed',job['title']+' · Priority conflict with '+winner['title']);continue
             if now>=job['end'] or not row or self.capture or self.pending_job:
-                reason='Programme ended' if now>=job['end'] else 'Channel unavailable' if not row else 'Recorder busy'
+                reason=('Programme ended before Relay could start' if now>=job['end'] else
+                        'Channel unavailable. Check the playlist' if not row else
+                        'Already recording '+self.capture['item']['title'] if self.capture else
+                        'Waiting for '+self.pending_job[0]['title']+' to start')
                 self.announce('Recording missed',job['title']+'  ·  '+reason);continue
             if job.get('attempt') and ((self.playing and self.playing[0]!=row[0]) or (self.resolving and self.target_key!=row[0])):
                 self.announce('Retry cancelled',job['title']+' · Live channel changed');continue
+            # A doomed recording must not switch away from a working live channel.
+            if not available(self):
+                self.announce('Recording missed',job['title']+' · No usable recording space. Check folder, quota and 128 MiB reserve.')
+                continue
             tuned=bool(self.playing and self.playing[0]==row[0] and self.player.pipe and not self.resolving)
             if not tuned:
                 if not self.win.get_visible():

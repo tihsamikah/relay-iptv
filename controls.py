@@ -19,6 +19,32 @@ def combo(key,state):
     return Gtk.accelerator_name(Gdk.keyval_to_lower(key),state & Gtk.accelerator_get_default_mod_mask())
 
 
+def restore_bindings(saved):
+    # Preserve valid custom keys before filling gaps from older backups.
+    result={}
+    for name in BINDINGS:
+        raw=saved.get(name)
+        if not isinstance(raw,str):continue
+        ok,key,state=Gtk.accelerator_parse(raw)
+        if not ok or reserved(key,state):continue
+        value=combo(key,state)
+        if value not in result.values():result[name]=value
+    for name,value in BINDINGS.items():
+        if name in result:continue
+        if value in result.values():
+            value=next(v for i in range(1,36)
+                       if (v:=combo(Gdk.KEY_F1+i-1,Gdk.ModifierType.CONTROL_MASK)) not in result.values())
+        result[name]=value
+    return result
+
+
+def reserved(key,state):
+    return (key in (Gdk.KEY_Escape,Gdk.KEY_Return,Gdk.KEY_Tab,Gdk.KEY_ISO_Left_Tab,
+                    Gdk.KEY_KP_Enter,Gdk.KEY_Menu) or not Gdk.keyval_name(key)
+            or (key==Gdk.KEY_F10 and state&Gdk.ModifierType.SHIFT_MASK)
+            or (Gdk.KEY_0<=key<=Gdk.KEY_9 and not state & Gtk.accelerator_get_default_mod_mask()))
+
+
 def duration(seconds):
     m,s=divmod(round(max(0,seconds)),60)
     return f'{m:02}:{s:02}'
@@ -58,7 +84,7 @@ class Controls:
             value=combo(key,state)
             conflict=next((k for k,v in draft.items() if v==value and k!=pending[0]),None)
             if conflict:note.set_text('Already assigned to '+conflict);return True
-            if key in (Gdk.KEY_Return,Gdk.KEY_Tab,Gdk.KEY_KP_Enter) or not Gdk.keyval_name(key):
+            if reserved(key,state):
                 note.set_text('Reserved for navigation. Choose another key.');return True
             draft[pending.pop()]=value;note.set_text('Choose Save to apply your bindings.');refresh();return True
         ctl=Gtk.EventControllerKey();ctl.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -79,10 +105,18 @@ class Controls:
             w.set_tooltip_text(name+'  ·  '+display(self.bindings[name]))
         self.stats_title.set_text('STREAM INFORMATION    /    '+display(self.bindings['Stream information']))
 
+    def key_released(self,ctl,key,code,state):
+        if getattr(self,'opening_code',None)==code:self.opening_code=None
+
     def key(self,ctl,key,code,state):
         if self.drawer.get_visible():
             if key==Gdk.KEY_Escape:self.drawer_close();return True
+            if code==getattr(self,'opening_code',None):return True
+            if key==Gdk.KEY_Down and isinstance(self.win.get_focus(),Gtk.Editable):
+                return self.drawer_rows.child_focus(Gtk.DirectionType.TAB_FORWARD)
             return False
+        if key==Gdk.KEY_Escape and self.stats.get_visible():
+            self.toggle_stats();return True
         if key==Gdk.KEY_Escape and (self.mini or self.full):
             (self.picture if self.mini else self.fullscreen)();return True
         value=combo(key,state)
@@ -115,6 +149,7 @@ class Controls:
                 actions.update({'Next channel':lambda:self.step(1),'Channel back':lambda:self.step(-1),
                     'Volume up':lambda:self.adjust_volume(5),'Volume down':lambda:self.adjust_volume(-5)})
         if name not in actions:return False
+        if name=='Browse full screen':self.opening_code=code
         actions[name]();return True
 
     def seek(self,delta):

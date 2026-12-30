@@ -16,7 +16,23 @@ RESERVE=128*1024*1024
 def advance(job):
     if not job['repeat']:return None
     delta=timedelta(days=(0,1,7)[job['repeat']])
-    return dict(job,**{key:int((datetime.fromtimestamp(job[key])+delta).timestamp()) for key in ('start','end')})
+    # Keep the intended local times even if a spring-forward gap normalises
+    # one occurrence into the next hour. Do not let the following day drift.
+    times={}
+    shifts={}
+    for key in ('start','end'):
+        wall=datetime.fromtimestamp(job[key]).replace(fold=0)+delta
+        wall-=timedelta(seconds=job.get('dst_shift',{}).get(key,0))
+        times[key]=int(wall.timestamp())
+        shifts[key]=int((datetime.fromtimestamp(times[key])-wall).total_seconds())
+    if times['end']<=times['start']:
+        duration=max(1,job['end']-job['start'])
+        times['end']=times['start']+duration
+        shifts['end']=int((datetime.fromtimestamp(times['end'])-wall).total_seconds())
+    result=dict(job,**times)
+    if any(shifts.values()):result['dst_shift']=shifts
+    else:result.pop('dst_shift',None)
+    return result
 
 
 def occurrences(job,start,end):
@@ -174,4 +190,4 @@ class Planner:
         add(p,note,add(box(False,18),left,add(box(True,8),add(box(False,6),date_label,prev,nxt),scroll(cards))),
             add(box(False,8),label('Priorities and cancellations apply to the entire repeating schedule.','muted',True),
                 button('Refresh',draw),button('Close',d.close)))
-        draw();d.present()
+        draw();d.present();calendar.grab_focus()

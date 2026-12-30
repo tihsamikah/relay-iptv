@@ -74,9 +74,13 @@ class Providers:
             self.busy=False;self.sources.set_sensitive(True)
             if ok:
                 self.feeds=current;self.sync_feeds()
-                self.read_groups();self.library(True)
+                if jobs and all(kind=='guide' for kind,_ in jobs) and self.loaded:
+                    # Keep playlist selection and group scroll intact for EPG-only jobs.
+                    self.update(self.page,True)
+                else:
+                    self.read_groups();self.library(True)
                 self.next_guide=0;self.series_due=0
-                if jobs and self.change_counts and any(k=='channels' for k,_ in jobs):
+                if jobs and message.startswith('Refresh complete') and self.change_counts and any(k=='channels' for k,_ in jobs):
                     self.announce('Playlist updated','  ·  '.join(f'{v:,} {k.lower()}' for k,v in self.change_counts.items()))
             self.refresh.set_sensitive(self.loaded)
             progress(message);self.log_notice('Library',message)

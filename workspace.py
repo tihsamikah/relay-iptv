@@ -106,7 +106,16 @@ class Workspace:
             s['peak']=max(s['peak'],used)
             s['peak_cpu']=max(s['peak_cpu'],self.cpu)
             s['peak_streams']=max(s['peak_streams'],int(bool(self.player.pipe)))
-            if self.player.pipe and not self.player.paused and self.player.text('paused-for-cache')!='yes':s['active']+=1
+            if self.player.pipe:
+                disk=self.player.text('cache-on-disk')
+                if disk in ('yes','no'):
+                    s['cache_samples']+=1
+                    s['disk_cache_samples']+=int(disk=='yes')
+                if not self.player.paused and self.player.text('paused-for-cache')!='yes':
+                    s['active']+=1
+                    if s['active']==600:s['warm']=used
+            if self.idle_guard.wanted and not (self.idle_guard.cookie or self.idle_guard.pending):
+                s['idle_gaps']+=1
             if now-s['start']>=s['hours']*3600:self.end_soak()
         return True
 
@@ -118,15 +127,19 @@ class Workspace:
         self.log_notice('Stability test',self.read('last_soak'))
 
     def soak_metrics(self,s):
-        return dict(elapsed_s=round(time.monotonic()-s['start']),active_s=s['active'],
+        trend={'warm_rss_delta_mib':round(self.rss-s['warm'],1)} if s.get('warm') is not None else {}
+        return dict(**trend,cache_samples=s['cache_samples'],disk_cache_samples=s['disk_cache_samples'],
+                    idle_gaps=s['idle_gaps'],elapsed_s=round(time.monotonic()-s['start']),active_s=s['active'],
                     interruptions=self.incidents-s['incidents'],reconnects=self.player.recovered_total-s['recovered'],
                     peak_rss_mib=round(s['peak'],1),peak_cpu_percent=round(s['peak_cpu'],1),peak_local_streams=s['peak_streams'])
 
     def soak_text(self,s):
+        trend=f"   ·   {self.rss-s['warm']:+.0f} MiB since minute 10" if s.get('warm') is not None else ''
         return (f"{duration(time.monotonic()-s['start'])} elapsed   ·   ~{s['active']} s active   ·   "
                 f"{self.incidents-s['incidents']} interruptions   ·   {self.player.recovered_total-s['recovered']} reconnects\n"
                 f"Peak CPU {s['peak_cpu']:.1f}%   ·   Peak local streams {s['peak_streams']}\n"
-                f"Memory {s['base']:.0f} → {self.rss:.0f} MiB   ·   peak {s['peak']:.0f} MiB")
+                f"Memory {s['base']:.0f} → {self.rss:.0f} MiB   ·   peak {s['peak']:.0f} MiB{trend}\n"
+                f"Disk cache on {s['disk_cache_samples']}/{s['cache_samples']} samples   ·   Missing idle guard {s['idle_gaps']} samples")
 
     def resources(self):
         d,p=self.dialog('Resources',565,590)
@@ -139,7 +152,7 @@ class Workspace:
         def toggle():
             if self.soak:self.end_soak()
             elif not self.playing:status.set_text('Start playback first.');return
-            else:self.soak=dict(start=time.monotonic(),base=self.rss,peak=self.rss,active=0,
+            else:self.soak=dict(start=time.monotonic(),base=self.rss,peak=self.rss,active=0,cache_samples=0,disk_cache_samples=0,idle_gaps=0,
                                 hours=(1,4,8,24)[interval.get_selected()],incidents=self.incidents,
                                 recovered=self.player.recovered_total,peak_cpu=self.cpu,peak_streams=int(bool(self.player.pipe)))
             update()

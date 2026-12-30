@@ -47,7 +47,7 @@ class Pipeline:
         with stream:
             for line in stream:
                 # Keep a timestamp only. Never retain FFmpeg messages or provider URLs.
-                if any(tag in line.lower() for tag in (b'non-monoton',b'invalid dts',b'invalid pts',b'timestamp discontinuity',b'timestamps are unset')):
+                if any(tag in line.lower() for tag in (b'non-monoton',b'invalid dts',b'invalid pts',b'invalid video timestamp',b'invalid audio pts',b'timestamp discontinuity',b'timestamps are unset')):
                     self.timing_warning=time.monotonic()
                 if line.startswith(b'bitrate=') and b'kbits/s' in line:
                     try:self.bitrate=float(line.partition(b'=')[2].split(b'kbits/s')[0])*1000
@@ -122,7 +122,10 @@ class Player:
                 if self.retries:self.note('Reconnect blocked by provider policy')
                 self.stop()
                 self.report('Blocked  ·  '+reason)
-        self.guard(self.ref,self.released.get(self.ref,0),valid,self.open_stream,blocked)
+        def connect():
+            # A delayed policy response may belong to an earlier tune request.
+            if valid() and not self.pipe:self.open_stream()
+        self.guard(self.ref,self.released.get(self.ref,0),valid,connect,blocked)
     def reset_plan(self):
         base=self.profile.get('buffer',self.prefs['buffer'])
         self.adaptive=self.profile.get('adaptive',self.prefs['adaptive'])
@@ -261,7 +264,14 @@ class Player:
             if self.audio_at_stall is None:self.audio_at_stall=self.get('audio-pts')
             if elapsed>2 and self.previous is not None:self.tune(False)
             limit=self.prefs['stall']+(self.target if self.previous is None or self.text('paused-for-cache')=='yes' else 0)
+            # Let buffered packets drain after a network fault. If playback has
+            # actually stopped, avoid waiting out the full startup timeout.
             closed=self.pipe.processes[-1].poll() is not None
+            failed=self.pipe.processes[0].poll() not in (None,0,23)
+            if failed and self.get('demuxer-cache-duration')<=0:closed=True
+            if self.pipe.timing_warning>self.last_move and not closed:
+                # Give FFmpeg a short bounded window to correct discontinuities.
+                limit=max(limit,8)
             if self.previous is not None:self.record('stalled')
             if elapsed>2:self.report('Buffering…')
             if elapsed>=limit or (closed and elapsed>3):

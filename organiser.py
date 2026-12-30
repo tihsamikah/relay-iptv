@@ -249,11 +249,11 @@ class Organiser:
             if self.playing or self.busy or self.pending_job:raise ValueError()
             portable.restore(self.state,data)
             import catalog
-            from controls import BINDINGS
+            from controls import restore_bindings
             self.feeds=catalog.read(self.state);self.scope=None;self.sync_feeds()
             self.jobs=self.read('record_schedule',[])
             self.starred=set(self.read('starred',[]))
-            self.bindings=BINDINGS|{k:v for k,v in self.read('bindings',{}).items() if k in BINDINGS}
+            self.bindings=restore_bindings(self.read('bindings',{}))
             self.key_hints()
             self.group_section.set_expanded(self.read('groups_open',True))
             self.provider_section.set_expanded(self.read('providers_open',False))

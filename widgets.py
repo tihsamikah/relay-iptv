@@ -1,3 +1,4 @@
+from collections import OrderedDict
 import os,time,hashlib,queue,threading,weakref,urllib.request,contextlib
 import gi
 gi.require_version('GdkPixbuf','2.0')
@@ -41,7 +42,7 @@ def background(fn):
 class Logos:
     def __init__(self):
         self.root=ROOT/'logos';self.root.mkdir(exist_ok=True,mode=0o700)
-        self.memory={};self.disk=False;self.epoch=0
+        self.memory=OrderedDict();self.disk=False;self.epoch=0
         self.jobs=queue.LifoQueue(180);self.waiting={}
         self.failed={};self.lock=threading.Lock();self.downloads=0
         for _ in range(4):background(self.worker)
@@ -52,7 +53,10 @@ class Logos:
         frame.img_size=size
         initial.set_hexpand(True);frame.append(initial)
         if url.startswith(('https://','http://')):
-            pix=self.memory.get(self.key(url))
+            key=self.key(url)
+            with self.lock:
+                pix=self.memory.get(key)
+                if pix:self.memory.move_to_end(key)
             if pix:
                 img=Gtk.Image.new_from_pixbuf(pix);img.set_pixel_size(size)
                 frame.remove(initial);frame.append(img);return frame
@@ -107,11 +111,11 @@ class Logos:
                             tmp=path.with_suffix('.'+str(threading.get_ident()))
                             pix.savev(str(tmp),'png',[],[]);os.replace(tmp,path)
                             self.downloads+=1
-                            if self.downloads%200==1:self.trim()
+                    if self.disk and self.downloads%200==1:self.trim()
                 else:pix=GdkPixbuf.Pixbuf.new_from_file(str(path))
                 with self.lock:
                     if epoch!=self.epoch:continue
-                    if len(self.memory)>=512:self.memory.pop(next(iter(self.memory)))
+                    if len(self.memory)>=512 and key not in self.memory:self.memory.popitem(last=False)
                     self.memory[key]=pix
 
             except Exception:

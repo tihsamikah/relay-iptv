@@ -46,7 +46,7 @@ def export(path,fields,history,events,live=None,stability=None):
     with private_file(path) as out:
         json.dump(dict(relay=VERSION,versions=versions,
             live=numeric(live or {},{'cpu_percent','rss_mib','cache_mib','budget_mib','local_streams','provider_limit','reported_streams','interruptions','reconnects'}),
-            stability=numeric(stability or {},{'elapsed_s','active_s','interruptions','reconnects','peak_rss_mib','peak_cpu_percent','peak_local_streams'}),
+            stability=numeric(stability or {},{'elapsed_s','active_s','interruptions','reconnects','peak_rss_mib','peak_cpu_percent','peak_local_streams','warm_rss_delta_mib','disk_cache_samples','idle_gaps','cache_samples'}),
             columns=['buffer_seconds','bitrate_mbps','dropped_frames'],
             samples=[[float(a),float(b),int(c)] for a,b,c in history],
             events=[[int(t),e] for t,e in events if e in EVENTS]),out,indent=2,allow_nan=False)
@@ -113,7 +113,12 @@ class Diagnostics:
                 if sample and sample.active is not None:
                     metrics['reported_streams']=sample.active
                     connections+=f' · {sample.active} reported'
-                connections+=f' · limit {limit}'
+                    age=max(0,int(time.time()-self.readings.get(self.account,time.time())))
+                    connections+=f' ({age}s ago)'
+                elif self.account.startswith('xc:'):connections+=' · usage unknown'
+                connections+=f' · configured limit {limit}'
+                if sample and sample.effective(limit)<limit:
+                    connections+=f' · effective {sample.effective(limit)}'
             readings.set_text(f"CPU {self.cpu:.1f}%   ·   RAM {self.rss:.1f} MiB   ·   {connections}\n"
                               f"{self.incidents} interruptions   ·   {self.player.recovered_total} successful reconnects")
             current.set_text('Decoder   '+(self.player.text('hwdec-current') or 'Idle')+

@@ -30,10 +30,15 @@ class Cinema:
         GLib.timeout_add_seconds(1,self.sleep_check)
 
     def drawer_close(self):
+        self.opening_code=None
         self.drawer_serial+=1;self.drawer.set_visible(False);self.player.area.grab_focus();self.reveal()
 
     def drawer_open(self):
-        self.drawer.set_visible(True);self.drawer_find.grab_focus()
+        self.drawer_find.set_text('')
+        self.drawer_mode.set_selected(0)
+        self.drawer.set_visible(True)
+        # Finish dispatching the shortcut before the input method can see it.
+        later(lambda:self.drawer.get_visible() and self.drawer_find.grab_focus())
         self.hud.set_visible(False);self.drawer_query(0)
 
     def drawer_query(self,page):

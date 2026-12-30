@@ -22,7 +22,7 @@ from viewing import Viewing
 from studio import Studio
 from diagnostics import Diagnostics
 from channels import Channels
-from controls import Controls,BINDINGS,display
+from controls import Controls,restore_bindings,display
 from tuning import migrate
 from station import Station
 from quality import Quality
@@ -50,13 +50,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         saved_keys=self.read('bindings',{})
         for old,new in [('Rewind 30 seconds','Rewind'),('Forward 30 seconds','Forward')]:
             if old in saved_keys:saved_keys[new]=saved_keys.pop(old)
-        self.bindings={k:saved_keys[k] for k in BINDINGS if k in saved_keys}
-        for k,v in BINDINGS.items():
-            if k not in self.bindings:
-                if v in self.bindings.values():
-                    v=next(Gtk.accelerator_name(*Gtk.accelerator_parse(f'<Control>F{i}')[1:])
-                           for i in range(1,36) if Gtk.accelerator_name(*Gtk.accelerator_parse(f'<Control>F{i}')[1:]) not in self.bindings.values())
-                self.bindings[k]=v
+        self.bindings=restore_bindings(saved_keys)
         self.init_catalog()
         self.starred=set(self.read('starred',[]))
         self.bucket=None
@@ -87,7 +81,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.side=style(box(True),'side');self.side.set_size_request(184,-1)
         inner=box(True,6,14);self.side.append(inner)
         mark=Gtk.Image.new_from_file(str(HERE/'relay.svg'));mark.set_pixel_size(36)
-        brand=add(box(False,10),mark,label('Relay','brand',True),label('1.0 β1','muted'))
+        brand=add(box(False,10),mark,label('Relay','brand',True),label('1.0 β2','muted'))
         brand.set_margin_bottom(3);inner.append(brand)
         for name,icon in [('All channels','▦'),('Favourites','★'),('Recent','◷')]:
             b=button('',lambda n=name:self.choose(n),'nav')
@@ -118,7 +112,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.group_btn.set_visible(False)
         self.header=add(box(False,8),add(box(True,3),self.heading,self.summary),self.group_btn,self.guidebtn,self.refresh,self.sources)
         self.search=Gtk.SearchEntry(placeholder_text='Search channels   ·   Ctrl+F')
-        self.search.connect('search-changed',self.search_changed)
+        self.search_handler=self.search.connect('search-changed',self.search_changed)
         self.search.connect('activate',lambda *_:self.play(self.rows[0]) if self.rows and self.search.get_text()==self.rendered_term else None)
         self.notice=label('','live',True)
         self.notice.set_visible(False)
@@ -190,6 +184,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         gesture.connect('pressed',lambda _,n,*a:(self.picture() if self.mini else self.fullscreen()) if n==2 else None)
         self.player.area.add_controller(gesture)
         keys=Gtk.EventControllerKey();keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE);keys.connect('key-pressed',self.key)
+        keys.connect('key-released',self.key_released)
         self.win.add_controller(keys)
         self.key_hints()
         self.win.present();background(self.worker)
@@ -306,6 +301,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
                 if not refresh and self.prefs['autoplay']:self.play(last)
     def draw_groups(self,start=0):
         while w:=self.groupbox.get_first_child():self.groupbox.remove(w)
+        self.group_buttons={}
         self.filter_rendered=self.filter.get_text()
         term=self.filter_rendered.casefold()
         groups=[('Custom',n,'★') for n in self.ordered('Custom',self.names) if term in n.casefold()]
@@ -318,6 +314,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         if start:self.groupbox.append(button('↑  Previous groups',lambda:self.draw_groups(start-100),'flat'))
         for mode,g,n in groups[start:start+100]:
             b=button('',lambda name=g,m=mode:self.choose(m,name),'nav',g)
+            self.group_buttons[mode,g]=b
             if g==self.group and mode==self.mode:style(b,'active')
             b.set_child(add(box(False,5),label(self.named(mode,g),'',True),label(n,'num')))
             self.drag_group(b,mode,g,lambda:self.draw_groups(self.gstart))
@@ -336,9 +333,20 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         crumb=self.enabled[self.scope]['name'] if self.scope else 'Library'
         self.heading.set_text(crumb+'  ›  '+(self.named(mode,g) if g else mode))
         self.heading.set_tooltip_text(self.heading.get_text())
-        pos=self.gscroll.get_vadjustment().get_value()
-        self.draw_groups(self.gstart);self.gscroll.get_vadjustment().set_value(pos)
-        self.searching=term;self.search.set_text(term);self.update(page)
+        # Switching groups only changes the highlight. Refreshes rebuild labels.
+        if self.restore or not getattr(self,'group_buttons',None):
+            pos=self.gscroll.get_vadjustment().get_value()
+            self.draw_groups(self.gstart);self.gscroll.get_vadjustment().set_value(pos)
+        else:
+            for key,b in self.group_buttons.items():
+                if key==(mode,g):style(b,'active')
+                else:b.remove_css_class('active')
+        self.searching=term
+        if self.search.get_text()!=term:
+            self.search.handler_block(self.search_handler)
+            try:self.search.set_text(term)
+            finally:self.search.handler_unblock(self.search_handler)
+        self.update(page)
     def search_changed(self,*_):
         if self.search.get_text()!=self.searching:
             self.zap+=1;self.zap_target=None
