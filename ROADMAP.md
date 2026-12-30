@@ -187,9 +187,19 @@ These are planned checks. Record actual results and outstanding issues during RC
 
 | Proposed release | Direction |
 | --- | --- |
-| v1.1 | Full guide overlay proposal, further EPG and recording enhancements |
+| v1.1 | Smooth Playback Recovery, full guide overlay, further EPG and recording enhancements |
 | v1.2 | Optional catch-up television |
 | v1.3 | Further performance and personalisation improvements |
+
+### v1.1 proposal — Smooth Playback Recovery
+
+Soften the visible jump when live video resumes after a stall. A transition cannot restore missing footage.
+
+- [ ] Add an optional **Settings → Playback → Smooth Recovery** control, off by default. Offer Crossfade, Dim and Fade to black, a 100–1,000 ms transition duration and a minimum stall duration.
+- [ ] Detect stalls using playback progress and buffering signals. Ignore intentional pauses, static scenes and timestamp corrections that leave playback moving.
+- [ ] Hold the last displayed frame during a stall. Start the return transition only when fresh frames are playing, including after a reconnect. Offer gentle audio fades and a subtle buffering indicator as separate options.
+- [ ] Apply effects only to playback output. Preserve the original stream and recordings, keep buffering in RAM and avoid extra connections or re-encoding.
+- [ ] Test with live sport and simulated interruptions. As a starting point, ignore stalls under 250 ms, crossfade on recovery below one second, dim at one second and fade towards black after three seconds. Check for false triggers, added delay and audio sync issues before settling on defaults.
 
 ### v1.1 proposal — Full guide over live TV
 
