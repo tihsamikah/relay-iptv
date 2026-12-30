@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Local recording and backup policies. Playback never opens a second stream."""
 import hashlib,re
 import shutil

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Full-screen controls and live playback measurements."""
 import contextlib
 import time
@@ -116,6 +117,7 @@ class Viewing:
         return True
 
     def measure(self,sample=False):
+        """Sample live metrics once per timer tick and allow redraws without counting extra samples."""
         p=self.player
         video,audio=p.get('video-bitrate'),p.get('audio-bitrate')
         bitrate=video+max(0,audio) if video>0 else (p.pipe.bitrate if p.pipe else -1)

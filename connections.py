@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Keep network requests off the GTK thread and discard superseded checks."""
 import time
 
@@ -87,6 +88,7 @@ class Connections:
         background(run)
 
     def before_stream(self, ref, released, valid, proceed, blocked):
+        """Wait for release and check account usage while the tune request remains valid."""
         # A previous Relay connection may remain counted briefly after curl exits.
         policy = self.policy(ref)
         wait = max(0, released + policy['delay'] - time.monotonic()) if released else 0

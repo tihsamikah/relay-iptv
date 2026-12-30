@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """One recording slot, shared by calendar previews and the live scheduler."""
 from datetime import datetime,timedelta
 from bisect import bisect_left
@@ -54,6 +55,7 @@ def conflict(a,b):
 
 
 def plan(jobs,start,end):
+    """Return (occurrence, original job, blocking occurrence or None) for each visible slot."""
     # Expand adjacent days too, so a programme crossing midnight competes on both dates.
     candidates=[(slot,j) for j in jobs for slot in occurrences(j,start-86400,end+86400)]
     accepted=[];starts=[];result=[]
@@ -113,6 +115,7 @@ def forecast(app,key,seconds,free=None):
 
 
 def retry(job,now,limit,delay):
+    """Create a one-off retry only if the original programme still has time remaining."""
     attempt=job.get('attempt',0)+1
     start=int(now)+delay
     if attempt>limit or start>=job['end']:return None

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Shared GTK constructors, main-loop dispatch, timeline rendering and logo loading."""
 from collections import OrderedDict
 import os,time,hashlib,queue,threading,weakref,urllib.request,contextlib
 import gi

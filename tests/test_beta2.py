@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Isolated checks for Beta 2. No provider login or active desktop required."""
 from datetime import datetime
 import os

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Programme details, reminders, per-channel matching and recovery."""
 import contextlib
 import time

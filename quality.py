@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Minute buckets of numeric playback measurements, never media."""
 import time
 from contextlib import closing

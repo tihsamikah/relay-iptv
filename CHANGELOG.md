@@ -1,5 +1,16 @@
 # Relay IPTV changelog
 
+## 1.0.0-rc.3
+
+Documentation
+- Follow a channel from selection to playback, reconnect and recording in the new architecture guide.
+- Find build instructions, offline tests, database notes, contribution guidance and private reporting instructions.
+- Read source comments on RAM buffering, provider limits and the GTK video bridge.
+
+Packaging
+- Include the developer guides and GNU GPL v3 or later licence in both installation formats.
+- Playback behaviour, settings and database formats are unchanged from RC2.
+
 ## 1.0.0-rc.2
 
 New features

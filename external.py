@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Optional directory lookup and local iptv-org/epg channel selection."""
 from html.parser import HTMLParser
 from pathlib import Path

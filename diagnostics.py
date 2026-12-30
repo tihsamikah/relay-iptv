@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Bounded local telemetry. Reports contain only typed samples and fixed event names."""
 import json,math
 from release import VERSION

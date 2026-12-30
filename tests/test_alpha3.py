@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Exercise editor changes across real local catalogue refreshes."""
 from contextlib import closing
 from pathlib import Path

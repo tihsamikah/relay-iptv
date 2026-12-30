@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Desktop and library regression tests for 1.0 Alpha 1."""
 import sqlite3
 import unittest

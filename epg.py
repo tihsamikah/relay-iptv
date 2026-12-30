@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Source-aware XMLTV schedules. All times are UTC epoch seconds."""
 from bisect import bisect_right
 from contextlib import closing
@@ -31,6 +32,7 @@ def fill(primary,secondary):
 
 
 def merge(c,active,days):
+    """Build the schedule in priority order. Apply each source shift in minutes before gap filling."""
     import catalog
     c.executescript('''create table epg(id,start,stop,title,description,category,art,feed);
         create table stations(id text primary key,name text);
@@ -38,6 +40,8 @@ def merge(c,active,days):
         create table language_tags(id,lang);
         create index timings on epg(id,start);''')
     multi=len(active)>1
+    # A manual assignment may need a programme hidden by source priority.
+    # One source needs no extra copy because nothing can override it.
     if multi:c.execute('create table raw as select * from epg where 0')
     else:c.execute('create view raw as select * from epg')
     now=int(time.time())
@@ -85,6 +89,7 @@ def source_rows(c,ref,sid,start,end,shift=0):
 
 
 def resolve(c,state,key,orig,start,end,short=False):
+    """Return programme rows overlapping [start, end) after applying the channel assignment."""
     sid,offset=insights.remap(state,key,orig)
     link=state.execute('select ref,prefer from guide_links where k=?',(key,)).fetchone()
     if not link:return insights.guide_rows(c,sid,start,end,offset,now_next=short) if sid else []

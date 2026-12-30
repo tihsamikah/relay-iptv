@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Saved channel views, selection, library changes and interface controls."""
 import contextlib
 import json

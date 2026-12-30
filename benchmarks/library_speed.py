@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Run with PYTHONPATH=. python benchmarks/library_speed.py in a fresh process."""
 import os
 from pathlib import Path

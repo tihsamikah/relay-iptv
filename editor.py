@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Paged GTK editor for the combined library."""
 from contextlib import closing
 import json

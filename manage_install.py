@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Per-user upgrades and recovery. Never run these operations as root."""
 import argparse,hashlib,json
 from contextlib import closing
@@ -11,7 +12,8 @@ DESKTOP='io.local.RelayIPTV.desktop'
 MENU=SHARE/'applications'/DESKTOP
 LOGIN=Path(os.getenv('XDG_CONFIG_HOME') or Path.home()/'.config')/'autostart'/DESKTOP
 MARK=ROOT/'.installed-version'
-ASSETS=('video.so','style.css','relay.svg','README.md','CHANGELOG.md','HELP.md')
+ASSETS=('video.so','style.css','relay.svg','README.md','CHANGELOG.md','HELP.md',
+        'LICENSE','ARCHITECTURE.md','CONTRIBUTING.md','DATABASE.md','DEVELOPMENT.md','SECURITY.md')
 
 
 def verify(folder):
@@ -30,6 +32,7 @@ def fingerprints(folder):
 
 
 def snapshot(include_app=True):
+    """Create a verified rollback directory using SQLite backups of the local databases."""
     ROOT.mkdir(mode=0o700,parents=True,exist_ok=True)
     folder=Path(tempfile.mkdtemp(prefix='rollback-'+time.strftime('%Y%m%d-%H%M%S-'),dir=ROOT))
     if include_app and (ROOT/'app'/'relay.py').is_file():
@@ -79,6 +82,7 @@ Keywords=TV;M3U;IPTV;MPV;
 
 
 def swap(source):
+    """Import-test the staged application before renaming the current installation."""
     target=ROOT/'app'
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
         stage=Path(tmp)/'new'

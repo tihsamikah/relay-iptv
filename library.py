@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Stream M3U and XMLTV imports into SQLite and read a page of channels with its guide."""
 import os, sqlite3, hashlib, re, time, datetime, gzip, urllib.request, urllib.parse, contextlib, tempfile
 from pathlib import Path
 import xtream, insights, json
@@ -10,6 +12,7 @@ SIZE=60
 def db(name):
     return sqlite3.connect(ROOT/(name+'.db'),timeout=10)
 def settings():
+    """Open the writable user database and ensure all feature schemas exist. Caller closes it."""
     c=db('settings')
     c.executescript('create table if not exists fav(k text primary key);create table if not exists recent(k text primary key,t real);')
     c.executescript("""
@@ -111,6 +114,7 @@ def records(kind,path,login,stations,languages=None):
         yield playlist(f,path) if kind=='channels' else programmes(f,stations,languages)
 
 def build(kind,path,report=lambda n:None,login=None,destination=None,filters=None,shift=0,protect=False,snapshot=False):
+    """Stage a single source beside its destination and return the published row count."""
     assert kind in ('channels','guide')
     fd,tmp=tempfile.mkstemp(dir=ROOT)
     os.close(fd)
@@ -178,6 +182,7 @@ def group_counts(c,scope=None):
 
 
 def selection(c,mode,group,term):
+    """Return field, source, ordering and binding fragments shared by browsing and export."""
     c.execute('attach database ? as s',(str(ROOT/'settings.db'),))
     c.create_function('folded',1,str.casefold,deterministic=True)
     columns={col[1] for col in c.execute('pragma table_info(ch)')}
@@ -261,6 +266,7 @@ def group_hidden(g,rules):
     return False
 
 def query(mode,group,term,page,token,window=None,span=7200):
+    """Return (rows, total, zero-based page, shows) for a cancellable library request."""
     with contextlib.closing(db('channels')) as c:
         c.set_progress_handler(lambda: int(not token()),2000)
         fields,sql,order,args=selection(c,mode,group,term)

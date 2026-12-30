@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline scheduler, recovery and welcome checks."""
 from datetime import datetime
 from pathlib import Path

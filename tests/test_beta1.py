@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline checks for release handling, recovery, privacy and health."""
 from contextlib import closing
 import json

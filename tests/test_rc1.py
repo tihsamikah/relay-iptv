@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """RC1 upgrade, EPG, navigation and playback checks with no provider access."""
 import json
 from pathlib import Path

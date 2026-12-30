@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Desktop navigation, local history and passive resource measurements."""
 import json
 import os
@@ -149,6 +150,7 @@ class Workspace:
                 f"Disk cache on {s['disk_cache_samples']}/{s['cache_samples']} samples   ·   Missing idle guard {s['idle_gaps']} samples")
 
     def resources(self):
+        """Collect local process statistics for the passive viewing test."""
         d,p=self.dialog('Resources',565,590)
         rows=box(True,10);metrics={}
         for name in ('App memory including packets','CPU (100% = one core)','Video decoder','Packet cache','Active stream','Playlist index','Guide index','Source snapshots','Logo cache','Startup / last query'):

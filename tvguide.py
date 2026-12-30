@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Full-window schedule and explicit station assignments."""
 from contextlib import closing
 import time

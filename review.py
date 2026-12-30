@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline guide coverage and approval-only consolidation."""
 from contextlib import closing
 import time

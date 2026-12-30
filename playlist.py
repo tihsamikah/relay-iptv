@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Local playlist edits. The provider snapshots remain read-only."""
 from contextlib import closing
 from dataclasses import dataclass,field
@@ -146,6 +147,7 @@ class Plan:
 
 
 def preview(items,groups,keys,group_mode,rule,save=False):
+    """Compute proposed edits and row-level validation errors before modifying user state."""
     action=rule['action']
     transform=validate(rule)
     if save and (group_mode or action not in ('clean','replace','hide','move')):

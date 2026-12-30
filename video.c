@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 // Small libmpv bridge. All GL calls run on the GtkGLArea thread.
 #include <mpv/client.h>
 #include <mpv/render_gl.h>
@@ -15,6 +16,8 @@ typedef struct {
 } Video;
 
 static void *resolve(void *unused,const char *name) { return (void *)eglGetProcAddress(name); }
+/* libmpv may call from a worker. Coalesce notifications into one flag.
+ * Only GTK's frame callback may queue a draw on the realised GL area. */
 static void signal_frame(void *ctx) { atomic_store(&((Video*)ctx)->pending,1); }
 
 Video *video_create(void) {
@@ -45,6 +48,8 @@ int video_pending(Video *v) {
     return atomic_exchange(&v->pending,0);
 }
 int video_render(Video *v) {
+    /* GTK owns the render target. Its framebuffer may be nonzero and the
+     * viewport is in device pixels. Restore both before GTK paints overlays. */
     GLint vp[4],fbo;
     glGetIntegerv(GL_VIEWPORT,vp);
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&fbo);
@@ -83,6 +88,9 @@ int video_faults(Video *v) {
     }
     return flags;
 }
+/* Consumes the duplicate read descriptor even on immediate rejection.
+ * Once the command is accepted, fdclose:// delegates closure to libmpv.
+ * Closing it again in Python could close an unrelated, reused descriptor. */
 int video_load(Video *v,int fd){
     mpv_request_log_messages(v->m,"warn");
     video_faults(v);
@@ -97,6 +105,8 @@ void video_stop(Video *v){
     const char *cmd[]={"stop",NULL};
     mpv_command_async(v->m,0,cmd);
 }
+/* Called with the GL area current. Detach callbacks before releasing the
+ * render context, then destroy the client and finally its callback data. */
 void video_destroy(Video *v){
     mpv_render_context_set_update_callback(v->rc,NULL,NULL);
     mpv_render_context_free(v->rc);
@@ -118,6 +128,8 @@ int video_seek(Video *v,double seconds){
     return mpv_command_async(v->m,2,cmd);
 }
 
+/* Queue a dump on the same demuxer used for playback. The async return
+ * code does not certify the output file. Recorder checks it separately. */
 int video_dump(Video *v,const char *from,const char *until,const char *path){
     const char *cmd[]={"dump-cache",from,until,path,NULL};
     return mpv_command_async(v->m,4,cmd);

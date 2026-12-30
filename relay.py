@@ -1,4 +1,6 @@
 #!/usr/bin/python
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""GTK application entry point. Relay coordinates the UI mixins and owns the active player."""
 import os
 os.umask(0o077)
 import gi
@@ -38,6 +40,7 @@ from tvguide import Guide,indicators
 HERE=Path(__file__).resolve().parent
 
 class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cinema,Desktop,Favourites,Recorder,Channels,Controls,Quality,Preferences,Sources,Connections,Organiser,Viewing,Studio,Diagnostics,Guide,Station,Browse,Editor,Support):
+    """Coordinate navigation, playback and recording on the GTK main thread."""
     def __init__(self):
         super().__init__(application_id='io.local.RelayIPTV')
         self.started=time.monotonic();self.cpu_time=self.started;self.cpu_last=time.process_time()
@@ -404,6 +407,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         start=int(time.time()//unit)*unit+self.offset if self.guide else None
         self.pending.put((self.version,self.mode,self.group,self.search.get_text(),page,keep,start,self.prefs['interval']*240))
     def worker(self):
+        """Read queued pages off the UI thread. A newer view invalidates pending results."""
         while True:
             v,m,g,t,p,keep,start,span=self.pending.get()
             if v!=self.version:continue
@@ -558,6 +562,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
     def pause(self):
         self.player.pause();self.sync_idle();self.pausebtn.set_label('Play' if self.player.paused else 'Pause');self.reveal()
     def play(self,row,stepping=False,fallback=False,force=False):
+        """Request a channel row. Only an explicit force may restart the current stream."""
         if not row:return
         if getattr(self,'capture',None) and not fallback:
             if not force and self.playing and self.playing[0]==row[0]:return
@@ -579,6 +584,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
             GLib.timeout_add(delay,self.resolve_channel,request,row)
         else:self.resolve_channel(request,row)
     def resolve_channel(self,request,row):
+        """Resolve opaque Xtream references off the GTK thread before handing off playback."""
         if request!=self.request:return
         url=row[4]
         if url.startswith('xc:'):
@@ -592,6 +598,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
             background(resolve)
         else:self.resolved(request,row,url)
     def resolved(self,request,row,url):
+        """Discard superseded keyring replies before changing the active channel."""
         if request!=self.request:return
         self.resolving=False
         if not url:
@@ -661,6 +668,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.controls(False);self.layout();self.detail.set_text('Stopped')
         self.update(self.page,True)
     def close(self,*_):
+        """Return True to defer closing for tray mode, active work or recording confirmation."""
         quitting=getattr(self,'quit_requested',False)
         if not quitting and self.tray_ready and self.prefs['hide_close']:
             self.hide_to_tray();return True

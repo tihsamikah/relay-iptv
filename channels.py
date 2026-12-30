@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Stable channel ordering, numbering and local artwork."""
 from contextlib import closing
 from pathlib import Path

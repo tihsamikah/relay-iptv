@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Shared keyboard bindings and RAM timeshift controls."""
 from gi.repository import Gtk,Gdk,GLib
 from widgets import add,box,button,label,scroll,style

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Private feed snapshots and atomically published browsing databases."""
 import hashlib
 import copy
@@ -89,6 +90,7 @@ def remaining(feed,horizons,now,loaded):
 
 
 def next_refresh(f,loaded,horizons=None):
+    """Return the next eligible epoch time, or None for a disabled or manual feed."""
     if not f['enabled'] or not f['hours']:return None
     guide=f['kind']=='guide'
     attempt=f.get('attempt',0)
@@ -129,6 +131,7 @@ def source_map(keys):
 
 
 def publish(kind,feeds,days=0):
+    """Merge enabled snapshots in priority order and replace one complete browsing database."""
     selected=[f for f in feeds if f['kind']==kind]
     if not selected:return
     active=sorted([f for f in selected if f['enabled']],key=lambda x:x['priority'])
@@ -148,6 +151,7 @@ def publish(kind,feeds,days=0):
 
 
 def merge_channels(c,active,primary,previous):
+    """Keep legacy keys for the primary source and namespace other providers by reference."""
     c.execute('create table ch(k,name,g,id,url,fold,logo,country,language,provider,variant)')
     c.create_function('variant',1,insights.stem,deterministic=True)
     for f in active:
@@ -169,6 +173,7 @@ def merge_channels(c,active,primary,previous):
 
 
 def refresh(c,feeds,jobs,login,report,days=0):
+    """Protect the last published files while importing a batch of (kind, path) jobs."""
     # A failed merge or settings commit must not promote a broken snapshot
     # on a later refresh. Hard links keep the previous files without copying.
     jobs=list(jobs)
@@ -193,6 +198,7 @@ def refresh(c,feeds,jobs,login,report,days=0):
 
 
 def refresh_sources(c,feeds,jobs,login,report,days):
+    """Retain previous snapshots for individual failures and publish successful sources."""
     changed=set();messages=[];failed=False
     for index,(kind,path) in enumerate(jobs,1):
         ref=provider.identity(path)

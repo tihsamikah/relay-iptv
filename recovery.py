@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Optional signal checks are local and independent of provider requests."""
 import json
 import time
@@ -35,6 +36,7 @@ class BufferPlan:
 
 
 def cause(net,remux,timing,audio_moved,empty,decoder=False):
+    """Classify a stall from process status and playback signals without exposing log text."""
     if net not in (None,0,23):return 'Network transfer failed'
     if decoder:return 'Decoder error'
     if remux not in (None,0):return 'Stream conversion stopped'

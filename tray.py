@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Plasma indicator. GTK 3 lives in a helper isolated from the GTK 4 player."""
 import json
 import time

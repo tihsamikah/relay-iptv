@@ -1,4 +1,5 @@
-"""Allowlist for portable, non-secret v0.9 settings."""
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Validate portable preferences and optional artwork before restoring them."""
 import re
 import base64
 import hashlib
@@ -70,6 +71,7 @@ def collect(c,options):
 
 
 def validate(extra):
+    """Reject unexpected portable keys before any preference or artwork is restored."""
     def require(test):
         if not test:raise ValueError('Invalid portable settings')
     def number(x,a,b):return type(x)==int and a<=x<=b

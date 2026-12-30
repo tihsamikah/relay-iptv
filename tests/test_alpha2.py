@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline checks for Channel Versions and recovery."""
 import ctypes
 from pathlib import Path

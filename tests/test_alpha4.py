@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline XMLTV integration, including cross-provider assignments."""
 from contextlib import closing
 from pathlib import Path

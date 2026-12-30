@@ -1,4 +1,5 @@
-"""Xtream live TV. Only opaque account references and stream IDs go into SQLite."""
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Xtream live TV. Resolve stream credentials from session memory or the desktop keyring."""
 import hashlib
 import io
 import json
@@ -26,6 +27,7 @@ def reference(login):
     return 'xc:' + hashlib.sha256(json.dumps(login[:2]).encode()).hexdigest()
 
 def remember(login):
+    """Cache login for this process and return whether the desktop keyring also saved it."""
     ref = reference(login)
     accounts[ref] = login
     try:
@@ -38,6 +40,7 @@ def remember(login):
         return False
 
 def lookup(ref):
+    """Return the login for an opaque reference or raise LoginError without secret-bearing details."""
     if ref not in accounts:
         try:
             result = subprocess.run(['secret-tool','lookup','application','io.local.RelayIPTV',

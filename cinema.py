@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """In-player channel browser, number entry and sleep timer."""
 import time
 from gi.repository import Gtk,Gdk,GLib

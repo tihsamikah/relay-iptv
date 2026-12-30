@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Local playlist edits and portable data controls."""
 from gi.repository import Gdk, Gio, Gtk, GLib
 from widgets import add, box, button, label, scroll, later, background

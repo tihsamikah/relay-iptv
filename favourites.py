@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Named favourite sets use stable stream IDs and per-list ordering."""
 from gi.repository import Gtk
 from widgets import box,add,button,label,scroll

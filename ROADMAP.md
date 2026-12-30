@@ -1,6 +1,6 @@
 # Relay IPTV desktop roadmap
 
-**v1.0.0 RC2 is available for testing.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
+**v1.0.0 RC3 is available for testing.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
 
 The starting point is [v0.9.0](https://github.com/tihsamikah/relay-iptv/tree/v0.9.0), with libmpv and FFmpeg for playback and 47 automated tests passing at release. The checklist below includes enhancements to existing features and checks to repeat before release.
 
@@ -19,6 +19,7 @@ Alpha 1 checks used muted local video on KDE Wayland. The desktop reported an ac
 | Beta 2 | Library performance, theme and shortcut fixes, refresh, playback and recording reliability |
 | RC1 | Integration tests, upgrade rehearsal and extended playback testing |
 | RC2 | Fix subtitle preferences resetting and verify persistence across upgrades |
+| RC3 | Developer documentation, source comments, GPL-3.0-or-later licensing and packaging checks |
 | v1.0 stable | Release after reviewing the acceptance results and resolving blockers |
 
 ## RC2 verification
@@ -32,7 +33,7 @@ Alpha 1 checks used muted local video on KDE Wayland. The desktop reported an ac
 - [x] Warn before quitting near scheduled recordings and identify partial files after interruption.
 - [x] Exercise a synthetic 500,000-channel library and 1,000 local transport handoffs with connection and descriptor checks.
 - [ ] Confirm real subtitle language selection across providers. Complete 8–24 hours of viewing with memory and idle monitoring.
-- [ ] Repeat the Arch VM installation and viewing checklist with the RC2 package.
+- [ ] Repeat the Arch VM installation and viewing checklist with the RC3 package.
 
 ## RC1 verification
 

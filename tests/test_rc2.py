@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline RC2 regressions."""
 import unittest
 from unittest.mock import patch

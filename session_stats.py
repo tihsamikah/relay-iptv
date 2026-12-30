@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Constant-space, monotonic playback measurements. No channel identifiers."""
 import re
 
@@ -27,6 +28,7 @@ def failure_reason(net,http,reason):
 
 
 class Session:
+    """Accumulate one tune in constant space. Start counting at the first playing sample."""
     def __init__(self):
         self.previous=None
         self.active=self.buffering=self.run=self.longest=0
@@ -34,6 +36,7 @@ class Session:
         self.warnings=0
 
     def sample(self,now,state,bitrate):
+        """Account for the interval ending at now in monotonic seconds. Bitrate is in bits per second."""
         if self.previous is None and state!='Playing':return
         elapsed=0 if self.previous is None else max(0,now-self.previous)
         self.previous=now

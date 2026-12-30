@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Playback profiles. Integer choices are also the portable backup schema."""
 CHOICES = {
     'decoder': ('Decoder', ['Automatic', 'NVDEC', 'Software']),

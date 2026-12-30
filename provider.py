@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Xtream account counters and single-player connection policy."""
 import hashlib
 import math

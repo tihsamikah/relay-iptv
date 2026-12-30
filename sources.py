@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Collect playlist, guide and Xtream inputs for the background import workflow."""
 from widgets import *
 from library import *
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Help, optional private release notifications and local health checks."""
 from contextlib import closing
 import re,sqlite3,shutil,tempfile,time

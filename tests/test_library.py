@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline tests with an isolated library and generated data."""
 import io
 import tempfile

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PYTHONPATH=. python benchmarks/switches.py after build.sh. No provider or display needed."""
 import os
 import socket

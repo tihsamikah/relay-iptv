@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline ranking and transactional edits for equivalent streams."""
 from contextlib import closing
 from dataclasses import dataclass

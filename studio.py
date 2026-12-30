@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Playback controls and single-window picture in picture."""
 import os
 import subprocess
@@ -126,6 +127,7 @@ class Studio:
         self.reveal()
 
     def apply_tracks(self,live=True):
+        """Resolve the channel override before each tune. Live changes also update the running player."""
         from session_stats import track_options
         if not self.playing:return
         override=self.read('subtitle/'+self.playing[0])

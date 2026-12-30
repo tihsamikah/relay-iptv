@@ -1,8 +1,14 @@
-# Relay IPTV v1.0.0 RC2
+# Relay IPTV v1.0.0 RC3
 
 Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG-TS channels in the main window. It uses libmpv for rendering, FFmpeg for timestamp correction and curl for the stream connection. It uses the first video track and passes through compatible audio and subtitle tracks. HLS playlists, DRM, catch-up and on-demand libraries are outside this version’s playback support.
 
-## Testing RC2
+## Developer documentation
+
+Start with the [architecture](ARCHITECTURE.md) or follow the [development guide](DEVELOPMENT.md) to build and test a private instance. See the [database reference](DATABASE.md), [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md) before sharing changes or reports.
+
+Relay IPTV is free software under the GNU General Public License, version 3 or any later version at your option (GPL-3.0-or-later). It comes without warranty. See [LICENSE](LICENSE). The Arch package places the developer guides under /usr/share/doc/relay-iptv and the licence under /usr/share/licenses/relay-iptv.
+
+## Testing RC3
 
 - Open **Settings → Playback → Subtitles and preferred languages**. Subtitles default to Off. Use **S** for a saved exception on the current channel. Choose **Use default** to undo an exception. Audio language order applies on the next tune. Track numbers can change between streams.
 - Press **I** for session statistics. Availability estimates the proportion of sampled time playing since the first picture, excluding pauses. Buffering and reconnects count as interruptions. A fresh channel starts a new session.
@@ -28,7 +34,7 @@ Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG
 
 ### Arch Linux and CachyOS
 
-Build with **makepkg -s** from the complete trusted source checkout as a regular user. The PKGBUILD uses the local files in that checkout. Install the resulting package with **sudo pacman -U ./relay-iptv-1.0.0rc2-1-x86_64.pkg.tar.zst**. Launch **Relay IPTV** from KDE or run **relay-iptv**. For a per-user installation, keep using **./install.sh**. Choose one installation method to avoid duplicate desktop entries.
+Build with **makepkg -s** from the complete trusted source checkout as a regular user. The PKGBUILD uses the local files in that checkout. Install the resulting package with **sudo pacman -U ./relay-iptv-1.0.0rc3-1-x86_64.pkg.tar.zst**. Launch **Relay IPTV** from KDE or run **relay-iptv**. For a per-user installation, keep using **./install.sh**. Choose one installation method to avoid duplicate desktop entries.
 
 Quit Relay including its tray before maintenance. The per-user installer saves a verified copy of the app and databases in the Relay data directory. For Pacman, run **relay-iptv --backup** before upgrading and retain the previous package. A version change also triggers a database snapshot before first-launch migrations. Rollback directories contain private data. Keep them local.
 

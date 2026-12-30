@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """One recorder sharing the active demuxer. Schedules use local wall time."""
 from contextlib import closing
 from planner import available,Planner,PRIORITIES,RESERVE,advance,conflict,overlap,plan,forecast,retry
@@ -132,6 +133,7 @@ class Recorder(Planner):
         except (StopIteration,OSError):return 'Storage unavailable'
 
     def start_recording(self,row,show,end=0,clip=False,scheduled=False):
+        """Request a cache dump from the current player. Success means queued, not finalised."""
         p=self.player
         if self.capture:return False
         if self.at_limit():
@@ -192,6 +194,7 @@ class Recorder(Planner):
         return True
 
     def finish_recording(self,interrupted=False,transient=False):
+        """End capture and defer file inspection until the writer has had time to finish."""
         c=self.capture
         if not c:return
         if not c['clip'] and self.player.handle and self.player.pipe is c['pipe']:
@@ -232,6 +235,7 @@ class Recorder(Planner):
         d.present()
 
     def rec_tick(self):
+        """Advance the recording queue and pending tune without opening a second live player."""
         now=time.time();c=self.capture
         if c:
             try:

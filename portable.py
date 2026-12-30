@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Portable preferences and explicit, private M3U exports."""
 import contextlib
 import json
@@ -131,6 +132,7 @@ def scheduled(c,folder,keep):
 
 
 def restore(c,data):
+    """Restore validated settings and return the location of the pre-restore backup."""
     check(data)
     previous=automatic(c,'before-restore')
     with c:
@@ -153,6 +155,7 @@ def clean(value):
 
 
 def export(path,mode,group,term):
+    """Write playable URLs, including resolved Xtream credentials. Treat this file as secret."""
     if not library.info('channels'):raise ValueError('No channel source')
     count=0
     with contextlib.closing(library.db('channels')) as c, private_file(path) as out:

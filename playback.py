@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Embedded video and a bounded live-stream recovery loop."""
 import ctypes as ct
 import threading
@@ -17,6 +18,7 @@ for name,ret,args in [('faults',I,[P]),('signature',I,[]),('dump',I,[P,S,S,S]),(
     fn.argtypes=args;fn.restype=ret
 
 class Pipeline:
+    """Own the curl and FFmpeg processes for one tune and transfer the read descriptor to libmpv."""
     def __init__(self,url):
         # The provider URL enters curl over a private pipe, never via argv or the environment.
         if len(url)>4096 or not url.startswith(('http://','https://')) or any(ord(ch)<32 for ch in url):
@@ -29,8 +31,12 @@ class Pipeline:
                 '--speed-time','30','--speed-limit','1','--write-out','%{stderr}%{http_code}','--config','-'],
                 stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
             self.processes.append(net)
+            # URLs may include credentials. Pass the escaped config on stdin
+            # so process listings contain neither the path nor the query.
             net.stdin.write(('url = '+json.dumps(url,ensure_ascii=False)+'\n').encode())
             net.stdin.close()
+            # Keep the existing codecs. Generate missing presentation times
+            # and let the TS demuxer correct large clock discontinuities.
             ff=subprocess.Popen(['ffmpeg','-nostdin','-loglevel','warning','-progress','pipe:2','-dts_delta_threshold','1',
                 '-fflags','+genpts+discardcorrupt',
                 '-protocol_whitelist','pipe','-i','pipe:0','-map','0:v:0','-map','0:a?','-map','0:s?',
@@ -38,12 +44,15 @@ class Pipeline:
             self.processes.append(ff)
             threading.Thread(target=self.measure,args=(ff.stderr,),daemon=True).start()
             net.stdout.close()
+            # Hand a distinct descriptor to video_load. Python can then close
+            # its file object without racing libmpv's asynchronous load.
             self.fd=os.dup(ff.stdout.fileno())
             ff.stdout.close()
         except Exception:
             self.close()
             raise
     def measure(self,stream):
+        """Drain FFmpeg stderr even when diagnostics are closed so a full pipe cannot stall playback."""
         # FFmpeg reports the average remuxed transport bitrate even for pipe input.
         with stream:
             for line in stream:
@@ -61,6 +70,7 @@ class Pipeline:
         self.processes.clear()
 
 class Player:
+    """Own the GL area and one live transport across bounded reconnect attempts."""
     def __init__(self,prefs,report,guard,opened,record):
         self.tracks={};self.session=Session()
         self.quiet=False;self.sampled=0;self.signature=-1;self.incident=lambda reason:None
@@ -111,11 +121,13 @@ class Player:
         bridge.video_text(self.handle,key.encode(),dest,len(dest))
         return dest.value.decode('utf-8','replace')
     def play(self,url,ref):
+        """Begin a new viewing session. Automatic reconnects use start() to retain statistics."""
         self.stop();self.session=Session();self.url=url;self.ref=ref;self.retries=0;self.reconnections=0
         self.reset_plan()
         if self.handle:self.start()
         elif self.area.get_realized():self.report('Could not initialise OpenGL video.')
     def start(self):
+        """Ask the provider guard for a slot. Only the current generation can open a stream."""
         self.wait_until=0
         self.generation+=1
         generation=self.generation
@@ -156,6 +168,7 @@ class Player:
         for key,value in playback_options(self.prefs|self.profile).items():self.set(key,value)
 
     def seek_range(self):
+        """Return (earliest, position, safe live edge) in seconds, or None before cache data exists."""
         if not self.pipe or not self.minutes:return None
         pos=self.get('time-pos')
         try:
@@ -180,6 +193,7 @@ class Player:
             self.last_move=time.monotonic()
 
     def open_stream(self):
+        """Apply RAM limits and saved track choices before attaching the new pipe."""
         self.minutes=WINDOWS[self.prefs['window']]
         self.budget=BUDGETS[self.prefs['ram']] if self.minutes else 256
         # libmpv lends unused forward space to the back cache.
@@ -206,6 +220,7 @@ class Player:
         except (OSError,ValueError):
             self.stop();self.report('Could not start the stream. Check curl and FFmpeg.')
     def disconnect(self):
+        """Reap the transport before starting the provider release delay."""
         if self.pipe:
             self.pipe.close();self.pipe=None
             self.released[self.ref]=time.monotonic()
@@ -233,6 +248,7 @@ class Player:
             self.seek_to(min(edge,max(start,pos)+min(10,(edge-pos)/4)))
 
     def tick(self):
+        """Poll player progress on the GTK timer. Keep the callback registered while idle."""
         if not self.url or not self.handle:return True
         if self.paused:
             if self.pipe:self.keep_rolling(time.monotonic())
@@ -300,10 +316,13 @@ class Player:
         return True
 
     def interrupt(self,reason,now):
+        """Release the failed pipe and schedule a bounded retry using monotonic time."""
         self.plan.stable=0
         self.incident(reason);self.disconnect()
         if self.record('failure'):return
         if self.prefs['recover'] and self.retries<3:
+            # Space retries by 2, 4 and 8 seconds to avoid hammering a failed
+            # provider. The account guard still runs before each new request.
             self.retries+=1;delay=2**self.retries
             self.wait_until=now+delay
             self.note(f'Retry {self.retries}/3 in {delay}s  ·  RAM target {self.target}s')

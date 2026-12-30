@@ -1,9 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Version and opt-in read-only release checks. Never run remote code."""
 from pathlib import Path
 import os,re,subprocess,tempfile,shutil,shlex
 
-VERSION='1.0.0-rc.2'
-DISPLAY='1.0 RC2'
+VERSION='1.0.0-rc.3'
+DISPLAY='1.0 RC3'
 PROJECT='https://github.com/tihsamikah/relay-iptv'
 HERE=Path(__file__).resolve().parent
 

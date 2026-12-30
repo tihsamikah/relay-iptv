@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """First-run preferences. Commit only when the selected playlist imports."""
 from pathlib import Path
 from gi.repository import Gtk,GLib

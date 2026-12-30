@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Persist JSON preferences in SQLite and build the GTK settings and management dialogs."""
 import json
 from tuning import DEFAULTS
 import release

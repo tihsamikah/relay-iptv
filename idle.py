@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Hold a session-scoped screensaver request only while watching video."""
 import time
 from gi.repository import Gio, GLib, Gtk
@@ -17,6 +18,7 @@ class IdleGuard:
         self.retry=0
 
     def update(self,wanted):
+        """Reconcile playback demand with the current desktop idle inhibitor."""
         self.wanted=bool(wanted)
         if not wanted:
             if self.cookie:

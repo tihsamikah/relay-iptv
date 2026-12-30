@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Provider dashboard and background library publication."""
 import contextlib
 import copy
@@ -102,6 +103,7 @@ class Providers:
         if jobs:self.rebuild(jobs=jobs,login=login)
 
     def rebuild(self,feeds=None,kinds=(),jobs=None,login=None):
+        """Publish updates from a worker and return to GTK for view changes."""
         if self.busy:
             self.notice.set_text('Wait for the current update to finish.');return
         self.busy=True;self.last_try=time.time()
