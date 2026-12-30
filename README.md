@@ -1,8 +1,17 @@
-# Relay IPTV v0.9.0
+# Relay IPTV v1.0.0 Alpha 1
 
 Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG-TS channels in the main window. It uses libmpv for rendering, FFmpeg for timestamp correction and curl for the stream connection. It uses the first video track and passes through compatible audio and subtitle tracks. HLS playlists, DRM, catch-up and on-demand libraries are outside this version’s playback support.
 
-## New in v0.9
+## Testing Alpha 1
+
+- Press **I** while watching to see buffer, bitrate and dropped-frame graphs below the existing stream details. The popup and Diagnostics share up to 180 samples from the current channel. Scroll inside the popup when space is limited.
+- Full-screen controls have more space around the programme and buttons. At narrower widths the audio and navigation controls occupy separate rows.
+- On KDE, Relay requests a temporary screensaver inhibitor for visible playback, including brief buffering and reconnects. Pause, stop, hiding to the tray or exiting releases the request. Desktop policies can override it. Report the viewing mode and desktop version if the display still blanks.
+- Large libraries skip unused visibility checks. The browser batches channel metadata and shares programme and logo lookups. Run `PYTHONPATH=. python benchmarks/library_speed.py` to measure synthetic imports and first-page queries in a disposable library.
+
+This is a prerelease. Keep a copy of your previous installation and databases. The extended real-provider test remains on the [roadmap](ROADMAP.md).
+
+## Features from v0.9
 
 1. **Providers → Add source** imports additional Xtream accounts, M3U playlists and XMLTV guides. The existing library becomes the primary source automatically. Manage each source’s name, icon, colour, priority, refresh interval and availability. Channel sources also have connection limits and playback profiles. The global profile is the default.
 2. Expand **Providers** in the sidebar to choose one source or all enabled sources. Identical group names combine automatically. **Combine groups** maps other names. Select **Manage** on a provider to exclude it from particular combined views. Saved favourites can span providers.

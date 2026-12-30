@@ -437,6 +437,8 @@ class Recorder:
             nonlocal loaded
             if done or not local.handle:return False
             pos=local.get('time-pos');total=local.get('duration')
+            self.local_active=bool(not paused and total>0 and pos>=0 and local.text('eof-reached')!='yes')
+            self.sync_idle()
             if total>0:
                 seek.set_range(0,total)
                 if pos>=0:
@@ -449,6 +451,7 @@ class Recorder:
         def closed(*_):
             nonlocal done
             tick();done=True;self.local_window=None
+            self.local_active=False;self.sync_idle()
             if loaded:self.write('archive',self.archive)
             self.player.set('mute','yes' if self.prefs['muted'] or self.player.quiet else 'no')
             return False

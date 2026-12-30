@@ -2,6 +2,7 @@
 import contextlib
 import time
 import insights
+from idle import IdleGuard
 from gi.repository import Gtk, Gdk, GLib
 from library import db, by_key, query, ROOT, SIZE
 from widgets import box, label, add, style, button, background, later, scroll
@@ -13,6 +14,8 @@ def fmt(value, suffix='', precision=0):
 
 class Viewing:
     def init_video(self):
+        self.idle_guard=IdleGuard(self);self.local_active=False
+        self.connect('shutdown',lambda *_:self.sync_idle(True))
         self.prior=None
         self.total=0
         self.zap=0
@@ -20,7 +23,7 @@ class Viewing:
         self.screen=style(Gtk.Overlay(hexpand=True,vexpand=True),'screen')
         self.screen.set_child(self.player.area)
         self.init_studio()
-        self.hud=style(box(True,8,16),'hud')
+        self.hud=style(box(True,12),'hud','playback-hud')
         self.hud.set_valign(Gtk.Align.END)
         self.hud.set_margin_bottom(22)
         self.hud.set_margin_start(32);self.hud.set_margin_end(32)
@@ -36,19 +39,21 @@ class Viewing:
         self.cards=box(False,8)
         self.rail=Gtk.ScrolledWindow(min_content_height=64,vscrollbar_policy=Gtk.PolicyType.NEVER)
         self.rail.set_child(self.cards);self.rail.set_visible(False)
-        add(self.hud,self.rail,add(box(False,10),self.hud_name,self.hud_time,
-                button('Browse',self.drawer_open),button('Sleep',self.timer_dialog)),self.seek_bar(),
-            self.hud_show,self.hud_progress,
-            add(box(False,6),button('‹',lambda:self.step(-1),'','Previous channel'),
-                button('›',lambda:self.step(1),'','Next channel'),
-                self.hud_pause,self.hud_record,button('Last',self.last_channel),self.hud_star,
-                button('Recent',self.carousel),button('Favourites',self.quick_favourites),button('Guide',self.open_guide),
-                self.hud_status,button('−',lambda:self.adjust_volume(-5)),
-                self.hud_sound,button('+',lambda:self.adjust_volume(5)),
-                button('Info',self.toggle_stats),button('Exit',self.fullscreen)))
+        self.hud_navigation=add(box(False,8),
+            button('‹',lambda:self.step(-1),'','Previous channel'),
+            button('›',lambda:self.step(1),'','Next channel'),
+            self.hud_pause,self.hud_record,button('Last',self.last_channel),self.hud_star,
+            button('Recent',self.carousel),button('Favourites',self.quick_favourites),button('Guide',self.open_guide))
+        self.hud_audio=add(box(False,8),self.hud_status,button('−',lambda:self.adjust_volume(-5)),
+            self.hud_sound,button('+',lambda:self.adjust_volume(5)),
+            button('Info',self.toggle_stats),button('Exit',self.fullscreen))
+        self.hud_actions=add(box(False,12),self.hud_navigation,self.hud_audio)
+        add(self.hud,self.rail,add(box(False,12),self.hud_name,self.hud_time,
+            button('Browse',self.drawer_open),button('Sleep',self.timer_dialog)),self.seek_bar(),
+            self.hud_show,self.hud_progress,self.hud_actions)
         self.hud.set_visible(False)
         self.screen.add_overlay(self.hud)
-        panel=box(True,6)
+        panel=self.info_panel=box(True,6)
         self.stats=style(Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
             propagate_natural_height=True,max_content_height=540),'hud','information')
         self.stats.set_child(panel)
@@ -66,6 +71,10 @@ class Viewing:
                 value=label('—','channel',True);value.set_xalign(1)
                 self.metrics[key]=value
                 panel.append(add(box(False,10),label(key,'muted'),value))
+        self.graph_title=label('LIVE HISTORY','live')
+        self.graph_title.set_margin_top(7)
+        panel.append(self.graph_title)
+        self.info_graphs=self.playback_graphs(panel,38)
         self.screen.add_overlay(self.stats)
         self.stats.set_visible(False)
         self.hide_timer=None
@@ -79,15 +88,25 @@ class Viewing:
         GLib.timeout_add_seconds(1,self.video_tick)
 
     def resize_stats(self,*_):
-        self.stats.set_max_content_height(max(60,self.screen.get_height()-72))
-        self.stats.set_size_request(min(322,max(160,self.screen.get_width()-36)),-1)
+        available=self.screen.get_height()-72
+        if self.hud.get_visible():available-=self.hud.get_height()+60
+        self.info_panel.set_spacing(3 if available<750 else 6)
+        for _,_,area in self.info_graphs:area.set_content_height(30 if available<750 else 42)
+        self.stats.set_max_content_height(max(80,available))
+        self.stats.set_size_request(min(350,max(160,self.screen.get_width()-36)),-1)
 
     def motion(self,ctl,x,y):
         if self.pointer!=(x,y):
             self.pointer=(x,y)
             self.reveal()
 
+    def sync_idle(self,stopping=False):
+        # Hold one desktop idle inhibitor across buffering and stream recovery.
+        live=self.playing and self.player.url and not self.player.paused
+        self.idle_guard.update(not stopping and self.win.get_visible() and (live or self.local_active))
+
     def video_tick(self):
+        self.sync_idle()
         self.refresh_seek()
         if self.playing:
             self.measure(True)
@@ -119,6 +138,7 @@ class Viewing:
         if sample:
             self.history.append((round(max(0,buffer),2),round(max(0,bitrate)/1e6,3),int(max(0,dropped))))
         if not self.stats.get_visible():return
+        self.refresh_graphs(self.info_graphs)
         self.resize_stats()
         values=[f'{int(width)} × {int(height)}' if min(width,height)>0 else '—',
                 fmt(rate,' fps',2),p.text('video-format') or '—',decoder or '—',
@@ -131,7 +151,7 @@ class Viewing:
     def toggle_stats(self):
         if not self.playing:return
         self.stats.set_visible(not self.stats.get_visible())
-        self.measure(True)
+        if self.stats.get_visible():self.measure()
 
     def reveal(self):
         if self.hide_timer:
@@ -161,6 +181,10 @@ class Viewing:
         self.hide_timer=GLib.timeout_add(self.prefs["hud_seconds"]*1000,hide)
 
     def update_hud(self):
+        width=self.screen.get_width()
+        needed=sum(w.measure(Gtk.Orientation.HORIZONTAL,-1)[0] for w in (self.hud_navigation,self.hud_audio))
+        self.hud_actions.set_orientation(Gtk.Orientation.VERTICAL if width<needed+260 else Gtk.Orientation.HORIZONTAL)
+        if self.stats.get_visible():self.resize_stats()
         if not self.playing:return
         k,name,g,i,*_=self.playing
         now=time.time()

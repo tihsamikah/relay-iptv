@@ -1,5 +1,11 @@
 # Relay IPTV changelog
 
+## 1.0.0-alpha.1
+
+- Request desktop idle inhibition while watching and release it when playback pauses, stops or closes.
+- Add live playback graphs to Stream Information and space out the full-screen EPG controls.
+- Reduce redundant library queries, artwork downloads and guide reads. Add a repeatable benchmark through 500,000 synthetic channels.
+
 ## 0.9.0
 
 - Added independent providers and guides, local migration and a unified library.

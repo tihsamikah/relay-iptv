@@ -178,4 +178,6 @@ def perspective(c,columns,mode,filters,args):
             if mode in f['hide']:
                 filters.append('ch.provider<>?');args.append(f['ref'])
     if mode in ('All channels','Group','Filter') and not scope:
-        filters.append('not exists(select 1 from s.folded_channels fc where fc.k=ch.k and exists(select 1 from ch preferred where preferred.k=fc.preferred))')
+        if c.execute('select 1 from s.folded_channels limit 1').fetchone():
+            filters.append('''ch.k not in (select fc.k from s.folded_channels fc where fc.k is not null
+                           and exists(select 1 from ch preferred where preferred.k=fc.preferred))''')

@@ -169,8 +169,11 @@ def selection(c,mode,group,term):
         filters.append('ch.k in (select k from s.members where name=?)');args.append(group)
     elif group is not None:filters.append('ch.g=?');args.append(group)
     if mode in ('All channels','Group','Duplicates','Filter'):
-        filters.append('ch.g not in (select g from s.hidden)')
-        filters.append('ch.k not in (select k from s.excluded)')
+        # Skip per-channel checks on installations with no hide rules.
+        if c.execute('select 1 from s.hidden limit 1').fetchone():
+            filters.append('ch.g not in (select g from s.hidden)')
+        if c.execute('select 1 from s.excluded limit 1').fetchone():
+            filters.append('ch.k not in (select k from s.excluded)')
         rules=c.execute('select scope,term from s.rules').fetchall()
         group_rules=[(scope,t) for scope,t in rules if scope!='Channel']
         if group_rules:
@@ -182,7 +185,11 @@ def selection(c,mode,group,term):
             elif scope in ('Country','Language') and scope.lower() in columns:
                 filters.append("tag_matches(ch."+scope.lower()+",?)=0");args.append(t.casefold())
                 c.create_function('tag_matches',2,lambda value,word:int(match_tag(value,word)))
+    aliases=term and c.execute('select 1 from s.aliases limit 1').fetchone()
     for word in term.casefold().split()[:12]:
+        if not aliases:
+            filters.append('instr(ch.fold,?)>0');args.append(word)
+            continue
         filters.append('(instr(ch.fold,?)>0 or ch.k in (select k from s.aliases where instr(folded(title),?)>0))')
         args.extend((word,word))
     if mode=='Duplicates' and 'variant' in columns:
@@ -197,7 +204,7 @@ def selection(c,mode,group,term):
     order=' order by '+pin+ordering[opts.get('sort',0)]
     if mode=='Duplicates' and 'variant' in columns:order=' order by ch.variant,ch.name'
     elif mode=='Duplicates':
-        sql+=' and ch.fold in (select ch.fold'+sql+' group by ch.fold having count(*)>1)'
+        sql+=(' and ' if filters else ' where ')+'ch.fold in (select ch.fold'+sql+' group by ch.fold having count(*)>1)'
         args=args+args
         order=' order by ch.fold,ch.rowid'
     if mode=='Stars':order=' order by fm.rank'
@@ -227,11 +234,21 @@ def query(mode,group,term,page,token,window=None,span=7200):
     if (ROOT/'guide.db').exists():
         now=int(time.time())
         with contextlib.closing(db('guide')) as c, contextlib.closing(db('settings')) as state:
+            ids=[r[0] for r in rows]
+            marks=','.join('?' for _ in ids)
+            mapping={k:(name,mins*60) for k,name,mins in state.execute(
+                f'select k,station,offset from matches where k in ({marks})',ids)}
+            start=now if window is None else window
+            end=start+(span if window is not None else 86400)
+            cache={}
             for key,_,_,station,*_ in rows:
-                station,shift=insights.remap(state,key,station)
+                override,shift=mapping.get(key,('',0))
+                station=override or station
                 if not station:continue
-                start=now if window is None else window
-                entries=insights.guide_rows(c,station,start,start+(span if window is not None else 86400),shift)
+                pair=(station,shift)
+                if pair not in cache:
+                    cache[pair]=insights.guide_rows(c,station,start,end,shift,now_next=window is None)
+                entries=cache[pair]
                 if window is not None:shows[key]=entries
                 elif entries and entries[0][1]<=now:
                     shows[key]=entries[0]+(entries[1][0] if len(entries)>1 else '',)

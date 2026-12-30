@@ -1,8 +1,10 @@
 # Relay IPTV desktop roadmap
 
-**v1.0.0 is in planning. Development is awaiting the go-ahead.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
+**v1.0.0 Alpha 1 is available for testing.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
 
 The starting point is [v0.9.0](https://github.com/tihsamikah/relay-iptv/tree/v0.9.0), with libmpv and FFmpeg for playback and 47 automated tests passing at release. The checklist below includes enhancements to existing features and checks to repeat before release.
+
+Alpha 1 checks used muted local video on KDE Wayland. The desktop reported an active inhibitor during windowed, full-screen, compact and picture-in-picture playback and released it on pause and stop. Verify the actual idle timeout and recovery during extended viewing before stable release.
 
 ## Proposed build sequence
 
@@ -48,7 +50,7 @@ The v0.9 migration handled 53,936 channels, 33,337 visible channels and 286,389 
 - [ ] Reduce memory use, improve logo caching and eliminate unnecessary database writes.
 - [ ] Process incoming playlists and database maintenance in the background. Use incremental updates where practical.
 - [ ] Keep the existing library searchable and playback uninterrupted during refresh.
-- [ ] Benchmark synthetic playlists at 50,000, 100,000, 250,000 and 500,000 channels.
+- [x] Benchmark synthetic playlists at 50,000, 100,000, 250,000 and 500,000 channels.
 
 ## 4. Advanced playlist editor
 
@@ -117,16 +119,16 @@ The v0.9 migration handled 53,936 channels, 33,337 visible channels and 286,389 
 
 ### Reported issue for Alpha 1 — full-screen playback EPG
 
-- [ ] Increase internal padding on all four sides. Inset the channel title, programme text, Browse, Sleep, Info and Exit from the panel border.
-- [ ] Separate the timeshift slider, now and next text, programme progress bar and bottom controls. Give buttons consistent margins and spacing.
-- [ ] Check the overlay on ultrawide and smaller displays. Keep all information and controls readable and accessible.
+- [x] Increase internal padding on all four sides. Inset the channel title, programme text, Browse, Sleep, Info and Exit from the panel border.
+- [x] Separate the timeshift slider, now and next text, programme progress bar and bottom controls. Give buttons consistent margins and spacing.
+- [x] Check the overlay on ultrawide and smaller displays. Keep all information and controls readable and accessible.
 
 ### Stream Information popup — live graphs
 
-- [ ] Show the three Diagnostics graphs beneath Performance in the Stream Information popup (I). Keep the existing video, audio and performance figures visible.
-- [ ] Match the Diagnostics colours, units and current values for buffer duration in seconds (teal), bitrate in Mb/s (purple) and cumulative dropped frames (orange).
-- [ ] Reuse the existing 180-sample history so the graphs show recent playback as soon as the popup opens and update live without extra polling or stream connections.
-- [ ] Check padding, label readability and graph sizing in windowed and full-screen playback, including smaller displays.
+- [x] Show the three Diagnostics graphs beneath Performance in the Stream Information popup (I). Keep the existing video, audio and performance figures visible.
+- [x] Match the Diagnostics colours, units and current values for buffer duration in seconds (teal), bitrate in Mb/s (purple) and cumulative dropped frames (orange).
+- [x] Reuse the existing 180-sample history so the graphs show recent playback as soon as the popup opens and update live without extra polling or stream connections.
+- [x] Check padding, label readability and graph sizing in windowed and full-screen playback, including smaller displays.
 
 ### Desktop consistency
 
@@ -139,9 +141,9 @@ The v0.9 migration handled 53,936 channels, 33,337 visible channels and 286,389 
 
 ### Reported issue for Alpha 1 — screensaver during playback
 
-- [ ] Inhibit the screensaver and automatic display blanking where supported during active playback on KDE Plasma and Wayland.
+- [x] Inhibit the screensaver and automatic display blanking where supported during active playback on KDE Plasma and Wayland.
 - [ ] Verify windowed, full-screen, compact and picture-in-picture playback. Keep inhibition active through brief buffering and reconnects.
-- [ ] Restore normal idle behaviour on pause, stop and exit. Leave permanent desktop power settings unchanged.
+- [x] Restore normal idle behaviour on pause, stop and exit. Leave permanent desktop power settings unchanged.
 
 ### Diagnostics
 

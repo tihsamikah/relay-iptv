@@ -84,7 +84,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.side=style(box(True),'side');self.side.set_size_request(184,-1)
         inner=box(True,6,14);self.side.append(inner)
         mark=Gtk.Image.new_from_file(str(HERE/'relay.svg'));mark.set_pixel_size(36)
-        brand=add(box(False,10),mark,label('Relay','brand',True),label('v0.9','muted'))
+        brand=add(box(False,10),mark,label('Relay','brand',True),label('1.0 α1','muted'))
         brand.set_margin_bottom(3);inner.append(brand)
         for name,icon in [('All channels','▦'),('Favourites','★'),('Recent','◷')]:
             b=button('',lambda n=name:self.choose(n),'nav')
@@ -372,7 +372,11 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
                 if self.search.get_text()==term:self.remember_search(term)
                 return False
             GLib.timeout_add(1200,remember)
-        sources=catalog.source_map([row[0] for row in rows])
+        keys=[row[0] for row in rows]
+        sources=catalog.source_map(keys)
+        marks=','.join('?' for _ in keys)
+        numbers=dict(self.state.execute(f'select k,n from numbers where k in ({marks})',keys))
+        artwork=dict(self.state.execute(f'select k,path from artwork where k in ({marks})',keys))
         self.list.remove_all()
         for row in rows:
             k,name,g,i,url,fav,logo=row
@@ -380,7 +384,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
             if self.playing and self.playing[0]==k:style(line,'on')
             star=button('★' if fav else '☆',lambda a=k,b=fav:self.favourite(a,b),'flat','Remove favourite' if fav else 'Add favourite')
             style(star,'star' if fav else 'emptyStar','compact')
-            number=self.number(k)
+            number=numbers.get(k)
             text=label(f'{number}   {name}' if number else name,'channel',True);text.set_tooltip_text(name+'\nRight-click for alternative streams and guide matching.')
             show=shows.get(k)
             source=self.enabled.get(sources.get(k))
@@ -388,7 +392,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
             if not self.guide and show:sub+='   ·   Now  '+show[0]+('    /    Next  '+show[6] if show[6] else '')
             desc=label(sub,'muted',True);desc.set_tooltip_text(sub)
             channel=add(box(False,6),star)
-            if self.prefs['logos'] and not self.compact:channel.append(self.channel_logo(k,logo,name))
+            if self.prefs['logos'] and not self.compact:channel.append(self.channel_logo(k,logo,name,artwork))
             titles=add(box(True,2),text,desc);channel.append(titles)
             if self.guide:
                 channel.set_size_request(200,-1);channel.set_hexpand(False)
@@ -483,7 +487,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         else:self.win.unfullscreen()
         self.layout();self.reveal();self.player.area.grab_focus()
     def pause(self):
-        self.player.pause();self.pausebtn.set_label('Play' if self.player.paused else 'Pause');self.reveal()
+        self.player.pause();self.sync_idle();self.pausebtn.set_label('Play' if self.player.paused else 'Pause');self.reveal()
     def play(self,row,stepping=False,fallback=False,force=False):
         if not row:return
         if getattr(self,'capture',None) and not fallback:
@@ -533,12 +537,13 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.flush_quality()
         self.play_group=self.next_group
         self.playing=row;self.track.set_text(row[1]);self.next_guide=0;self.reveal()
+        self.history.clear()
         feed=self.feed_for(row[0])
         self.account=feed['ref'] if feed else self.account
         profile=feed['profile'] if feed else 0
         self.player.profile=list(PROFILES.values())[profile-1] if profile else {}
         self.paint_meter()
-        self.controls(True);self.layout();self.player.play(url,self.account);self.player.area.grab_focus()
+        self.controls(True);self.layout();self.player.play(url,self.account);self.sync_idle();self.player.area.grab_focus()
         if self.zap_target is not None:self.update(self.zap_target//SIZE,True)
         else:self.update(self.page,True)
     def stream_opened(self):
@@ -574,7 +579,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         if self.player.pipe:
             self.player.stop();self.recheck_soon()
         else:self.player.stop()
-        self.playing=None;self.switch_account();self.stats.set_visible(False);self.zap+=1;self.zap_target=None
+        self.playing=None;self.sync_idle();self.switch_account();self.stats.set_visible(False);self.zap+=1;self.zap_target=None
         previous=by_key(self.last)
         self.track.set_text(previous[1] if previous else 'Choose a channel to play')
         self.controls(False);self.layout();self.detail.set_text('Stopped')
@@ -596,6 +601,6 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
             # Let the desktop finish unloading the temporary KWin script.
             from studio import keep_above
             keep_above(os.getpid(),False)
-        self.snapshot();self.request+=1;self.player.stop()
+        self.snapshot();self.request+=1;self.player.stop();self.sync_idle(True)
         return False
 if __name__=='__main__':sys.exit(Relay().run(sys.argv))

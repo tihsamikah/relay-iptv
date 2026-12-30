@@ -70,3 +70,6 @@ button.rec:hover {background:#6b263a;}
 .drawer {padding:16px;}
 .drawer button.flat {padding:10px 12px;border-radius:8px;}
 .drawer .channel {font-size:16px;}
+.hud.playback-hud {padding:18px 22px 20px;}
+.playback-hud progressbar {margin:0 0 3px;}
+.playback-hud button {padding:7px 11px;}

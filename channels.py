@@ -78,11 +78,14 @@ class Channels:
         r=self.state.execute('select n from numbers where k=?',(key,)).fetchone()
         return r[0] if r else None
 
-    def channel_logo(self,key,url,name):
-        saved=self.state.execute('select path from artwork where k=?',(key,)).fetchone()
+    def channel_logo(self,key,url,name,artwork=None):
+        if artwork is None:
+            row=self.state.execute('select path from artwork where k=?',(key,)).fetchone()
+            saved=row[0] if row else None
+        else:saved=artwork.get(key)
         size=self.prefs['logo_size']
-        if saved and Path(saved[0]).is_file():
-            image=Gtk.Image.new_from_file(saved[0]);image.set_pixel_size(size);return image
+        if saved and Path(saved).is_file():
+            image=Gtk.Image.new_from_file(saved);image.set_pixel_size(size);return image
         return self.logos.image(url,name,size)
 
     def logo_manager(self,row=None):

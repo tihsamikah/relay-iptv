@@ -85,9 +85,9 @@ def remap(c,key,station):
     r=c.execute('select station,offset from matches where k=?',(key,)).fetchone()
     return (r[0] or station,r[1]*60) if r else (station,0)
 
-def guide_rows(c,station,start,end,shift=0):
+def guide_rows(c,station,start,end,shift=0,*,now_next=False):
     extra='description,category,art' if any(r[1]=='description' for r in c.execute('pragma table_info(epg)')) else "'','',''"
-    return c.execute(f'select title,start+?,stop+?,{extra} from epg where id=? and start<? and stop>? order by start',
+    return c.execute(f'select title,start+?,stop+?,{extra} from epg where id=? and start<? and stop>? order by start'+(' limit 2' if now_next else ''),
                      (shift,shift,station,end-shift,start-shift)).fetchall()
 
 def find_programmes(c,word,now,limit=100):

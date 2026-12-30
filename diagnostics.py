@@ -39,7 +39,7 @@ def export(path,fields,history,events):
         match=re.match(key+r' (?:version )?[vn]?(\d+(?:\.\d+)+)',fields.get(key,''))
         if match:versions[key]=match[1]
     with private_file(path) as out:
-        json.dump(dict(relay='0.9',versions=versions,
+        json.dump(dict(relay='1.0.0-alpha.1',versions=versions,
             columns=['buffer_seconds','bitrate_mbps','dropped_frames'],
             samples=[[float(a),float(b),int(c)] for a,b,c in history],
             events=[[int(t),e] for t,e in events if e in EVENTS]),out,indent=2,allow_nan=False)
@@ -48,6 +48,29 @@ def export(path,fields,history,events):
 class Diagnostics:
     def event(self,message):
         if message in EVENTS:self.events.append((time.time(),message))
+
+    def playback_graphs(self,body,height=56):
+        graphs=[]
+        for i,name in enumerate(('Buffer · seconds','Bitrate · Mb/s','Dropped frames · cumulative')):
+            caption=label('','channel',True);area=Gtk.DrawingArea(content_height=height)
+            def plot(w,cr,width,height,index=i):
+                values=[s[index] for s in self.history]
+                cr.set_source_rgb(.11,.13,.19);cr.paint()
+                if not values:return
+                scale=max(.01,max(values))
+                cr.set_source_rgb(*[(.45,.89,.78),(.65,.55,1),(1,.69,.44)][index])
+                cr.set_line_width(2)
+                for x,v in enumerate(values):
+                    cr.line_to(x*width/max(30,len(values)-1),height-3-v*(height-6)/scale)
+                cr.stroke()
+            area.set_draw_func(plot);graphs.append((name,caption,area))
+            add(body,caption,area)
+        return graphs
+
+    def refresh_graphs(self,graphs):
+        for i,(name,caption,area) in enumerate(graphs):
+            caption.set_text(name+'     '+(str(self.history[-1][i]) if self.history else '—'))
+            area.queue_draw()
 
     def diagnostics(self):
         d,p=self.dialog('Diagnostics',580,650)
@@ -61,21 +84,7 @@ class Diagnostics:
         background(lambda:later(loaded,probe()))
         current=label('','live');body.append(current)
         memory=label('','muted');body.append(memory)
-        graphs=[]
-        for i,name in enumerate(('Buffer · seconds','Bitrate · Mb/s','Dropped frames · cumulative')):
-            caption=label('','channel');area=Gtk.DrawingArea(content_height=56)
-            def plot(w,cr,width,height,index=i):
-                values=[s[index] for s in self.history]
-                cr.set_source_rgb(.11,.13,.19);cr.paint()
-                if not values:return
-                scale=max(.01,max(values))
-                cr.set_source_rgb(*[(.45,.89,.78),(.65,.55,1),(1,.69,.44)][index])
-                cr.set_line_width(2)
-                for x,v in enumerate(values):
-                    cr.line_to(x*width/max(30,len(values)-1),height-3-v*(height-6)/scale)
-                cr.stroke()
-            area.set_draw_func(plot);graphs.append((name,caption,area))
-            add(body,caption,area)
+        graphs=self.playback_graphs(body)
         errors=label('','muted');errors.set_wrap(True)
         add(body,label('RECENT ERRORS','cap'),errors)
         def refresh():
@@ -89,9 +98,7 @@ class Diagnostics:
                     memory.set_text(f'Packet cache   {used:.1f} / {self.player.budget} MiB     ·     Disk cache   {disk}')
                 except (KeyError,TypeError,ValueError):memory.set_text('Waiting for cache measurements…')
             else:memory.set_text('No active stream')
-            for i,(name,caption,area) in enumerate(graphs):
-                caption.set_text(name+'     '+(str(self.history[-1][i]) if self.history else '—'))
-                area.queue_draw()
+            self.refresh_graphs(graphs)
             errors.set_text('\n'.join(time.strftime('%H:%M:%S',time.localtime(t))+'   '+e
                                       for t,e in reversed(self.events)) or 'No recent errors')
             return True

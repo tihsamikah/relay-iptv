@@ -40,7 +40,7 @@ class Logos:
     def __init__(self):
         self.root=ROOT/'logos';self.root.mkdir(exist_ok=True,mode=0o700)
         self.memory={};self.disk=False;self.epoch=0
-        self.jobs=queue.LifoQueue(180)
+        self.jobs=queue.LifoQueue(180);self.waiting={}
         self.failed={};self.lock=threading.Lock();self.downloads=0
         for _ in range(4):background(self.worker)
     def image(self,url,name,size=36):
@@ -54,8 +54,14 @@ class Logos:
             if pix:
                 img=Gtk.Image.new_from_pixbuf(pix);img.set_pixel_size(size)
                 frame.remove(initial);frame.append(img);return frame
-            try:self.jobs.put_nowait((frame,url,self.epoch))
-            except queue.Full:pass
+            # Multiple versions often use the same badge. Share the download.
+            task=(url,self.epoch)
+            if task in self.waiting:
+                self.waiting[task].append(weakref.ref(frame))
+            else:
+                try:self.jobs.put_nowait(task)
+                except queue.Full:return frame
+                self.waiting[task]=[weakref.ref(frame)]
         return frame
     @staticmethod
     def key(url):
@@ -77,7 +83,8 @@ class Logos:
             with contextlib.suppress(OSError):f.unlink()
     def worker(self):
         while True:
-            widget,url,epoch=self.jobs.get()
+            url,epoch=self.jobs.get()
+            pix=None
             try:
                 key=hashlib.sha256(url.encode()).hexdigest()
                 path=self.root/(key+'.png')
@@ -104,12 +111,19 @@ class Logos:
                     if epoch!=self.epoch:continue
                     if len(self.memory)>=512:self.memory.pop(next(iter(self.memory)))
                     self.memory[key]=pix
-                later(self.apply,widget,pix)
+
             except Exception:
+                pix=None
                 self.failed[key]=time.time()+900
                 if len(self.failed)>6000:self.failed.clear()
             finally:
-                widget=None
+                later(self.deliver,url,epoch,pix)
+    def deliver(self,url,epoch,pix):
+        frames=self.waiting.pop((url,epoch),[])
+        if not pix or epoch!=self.epoch:return
+        for ref in frames:
+            widget=ref()
+            if widget is not None:self.apply(widget,pix)
     @staticmethod
     def apply(widget,pix):
         if widget.get_root() is None:return
