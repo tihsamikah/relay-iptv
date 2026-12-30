@@ -19,6 +19,11 @@ Alpha 1 checks used muted local video on KDE Wayland. The desktop reported an ac
 | RC1 | Integration tests, upgrade rehearsal and extended playback testing |
 | v1.0 stable | Release after reviewing the acceptance results and resolving blockers |
 
+## Beta 1 feedback for the next build
+
+- [ ] **Recording calendar** — In the Light theme, the date grid stays black. Match the grid, headings, navigation and selected date to the active theme. Check the TV guide date picker too, and verify Light, Dark and OLED.
+- [ ] **Full-screen side guide** — Pressing `B` opens On now & next and also types a “b” into search, filtering the list. Open with an empty, focused search field and an unfiltered list. Check remapped shortcuts and confirm that typing “b” afterwards works normally.
+
 ## Desktop and privacy commitments
 
 - Keep playback buffering and timeshift in RAM. Only explicit recordings and clip exports save video. Settings, guide data, library indexes and backups may persist locally.
@@ -177,9 +182,16 @@ These are planned checks. Record actual results and outstanding issues during RC
 
 | Proposed release | Direction |
 | --- | --- |
-| v1.1 | Further EPG and recording enhancements |
+| v1.1 | Full guide overlay proposal, further EPG and recording enhancements |
 | v1.2 | Optional catch-up television |
 | v1.3 | Further performance and personalisation improvements |
+
+### v1.1 proposal — Full guide over live TV
+
+- [ ] Toggle the full TV guide over playback with a configurable shortcut (suggested `Shift+G`). Keep `B` for the side guide and `G` for the separate guide. Close with `Esc` and return focus to playback.
+- [ ] Open at the current time with the playing channel highlighted. Keep video and audio running on the same connection while browsing. Selecting the current channel should preserve its buffer.
+- [ ] Allow 50–100% background opacity while keeping text and controls fully opaque. Consider an optional layout covering the bottom 40–60% of the screen.
+- [ ] Support keyboard and mouse navigation, programme details, reminders and recording schedules. Keep the opening shortcut out of search.
 
 ---
 
