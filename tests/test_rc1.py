@@ -164,3 +164,20 @@ class PlaybackTests(unittest.TestCase):
         self.assertEqual(data['active_s'],86400)
         self.assertEqual(data['warm_rss_delta_mib'],0)
         self.assertEqual(data['disk_cache_samples']+data['idle_gaps'],0)
+
+
+class StableTransitionTests(unittest.TestCase):
+    def test_stable_supersedes_all_10_candidates(self):
+        tags = ['v1.0.0-rc.3', 'v1.0.0', 'v1.0.0-rc.10', 'v1.0.0-beta.2']
+        for preview in (False, True):
+            self.assertEqual(release.candidate(tags, preview), 'v1.0.0')
+
+    def test_next_preview_does_not_replace_stable(self):
+        tags = ['v1.1.0-alpha.1', 'v1.0.0']
+        self.assertEqual(release.candidate(tags, False), 'v1.0.0')
+        self.assertEqual(release.candidate(tags, True), 'v1.1.0-alpha.1')
+
+    def test_upgrade_from_rc3_shows_only_stable_notes(self):
+        notes = support.new_releases('1.0.0-rc.3', '1.0.0', support.topics('CHANGELOG.md', ''))
+        self.assertEqual([version for version, _ in notes], ['1.0.0'])
+        self.assertTrue(notes[0][1].strip())

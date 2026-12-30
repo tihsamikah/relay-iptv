@@ -1,5 +1,13 @@
 # Relay IPTV changelog
 
+## 1.0.0
+
+Welcome to Relay IPTV 1.0 Stable
+- This private release carries forward RC3 playback and settings. No playlist reimport is needed.
+- Press B for the side guide in full screen, G for the TV guide and I for playback statistics.
+- Press S to toggle subtitles for the current channel. Set your default under Settings → Playback.
+- Timeshift uses RAM. Recordings use the folder selected in Settings → Recordings.
+
 ## 1.0.0-rc.3
 
 Documentation

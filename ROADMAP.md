@@ -1,12 +1,20 @@
 # Relay IPTV desktop roadmap
 
-**v1.0.0 RC3 is available for testing.** The aim is a stable desktop release for everyday viewing on Arch Linux and CachyOS with KDE Plasma on Wayland.
+**v1.0.0 Stable is a private release** for Arch Linux and CachyOS with KDE Plasma on Wayland. It retains the RC3 playback engine and data formats.
+
+## Remaining validation for 1.0
+
+- [ ] Monitor a real 8–24 hour viewing session. Check memory after the buffer fills and confirm physical screen dimming is inhibited during playback and restored on pause and stop.
+- [ ] Confirm preferred subtitle languages on live channels with different track orders.
+- [ ] Repeat the Arch VirtualBox checks with the stable package. Include installation, upgrade, playback, timeshift, recording, backup, restore and removal.
+
+Local tests use generated media and isolated package roots. The checks above remain open for private testing.
 
 The starting point is [v0.9.0](https://github.com/tihsamikah/relay-iptv/tree/v0.9.0), with libmpv and FFmpeg for playback and 47 automated tests passing at release. The checklist below includes enhancements to existing features and checks to repeat before release.
 
-Alpha 1 checks used muted local video on KDE Wayland. The desktop reported an active inhibitor during windowed, full-screen, compact and picture-in-picture playback and released it on pause and stop. Verify the actual idle timeout and recovery during extended viewing before stable release.
+Alpha 1 checks used muted local video on KDE Wayland. The desktop reported an active inhibitor during windowed, full-screen, compact and picture-in-picture playback and released it on pause and stop. Physical idle behaviour remains on the validation list above.
 
-## Proposed build sequence
+## Release history
 
 | Milestone | Work |
 | --- | --- |
@@ -20,7 +28,7 @@ Alpha 1 checks used muted local video on KDE Wayland. The desktop reported an ac
 | RC1 | Integration tests, upgrade rehearsal and extended playback testing |
 | RC2 | Fix subtitle preferences resetting and verify persistence across upgrades |
 | RC3 | Developer documentation, source comments, GPL-3.0-or-later licensing and packaging checks |
-| v1.0 stable | Release after reviewing the acceptance results and resolving blockers |
+| v1.0 stable | Private stable build with remaining field checks tracked above |
 
 ## RC2 verification
 
@@ -32,8 +40,6 @@ Alpha 1 checks used muted local video on KDE Wayland. The desktop reported an ac
 - [x] Guard shutdown during updates, release playback resources and offer a health check on unexpected restart.
 - [x] Warn before quitting near scheduled recordings and identify partial files after interruption.
 - [x] Exercise a synthetic 500,000-channel library and 1,000 local transport handoffs with connection and descriptor checks.
-- [ ] Confirm real subtitle language selection across providers. Complete 8–24 hours of viewing with memory and idle monitoring.
-- [ ] Repeat the Arch VM installation and viewing checklist with the RC3 package.
 
 ## RC1 verification
 
@@ -43,8 +49,8 @@ Alpha 1 checks used muted local video on KDE Wayland. The desktop reported an ac
 - [x] Verify Library and provider navigation with active filters and uninterrupted playback.
 - [x] Exercise pause, seek, Go Live, refresh, recording interruption, recovery and RAM-only caching with a local test stream.
 - [x] Repeat 500 loopback handoffs and the synthetic library benchmark. At 500,000 channels the selective query median was 20.6 ms, with 0.49 ms for the unfiltered first page and 0.57 ms for a group.
-- [ ] Complete the real 8–24 hour viewing run, including physical desktop idle behaviour and sustained memory use. Simulated clock tests only verify the counters.
-- [ ] Complete the Arch VirtualBox checks for Beta 2 to RC1 upgrade, playback, timeshift, recording, backup, restore and removal. Beta 2 previously passed clean installation, setup, credentials, playlist import, guide import and theme checks in the guest.
+
+Beta 2 previously passed clean installation, setup, credentials, playlist import, guide import and theme checks in the guest.
 
 ## Beta 2 fixes and checks
 
@@ -53,7 +59,6 @@ Alpha 1 checks used muted local video on KDE Wayland. The desktop reported an ac
 
 Beta 2 checks used generated data and a local transport stream. With 500,000 channels, the median selective query took 18.18 ms (Beta 1 took 53.78 ms) and the first unfiltered page took 0.44 ms (previously 1.07 ms). These are database timings from one machine. Group queries remained under 0.5 ms. The loopback check completed 500 connection handoffs. A forced disconnect preserved a playable partial recording and playback resumed. Refresh preserved the current stream, group, search and scroll position.
 
-Before stable release, run the 8–24 hour viewing test in the README, check desktop idle behaviour and review memory after the RAM buffer fills. Keep the transparent guide overlay for v1.1.
 
 ## Desktop and privacy commitments
 

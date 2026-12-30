@@ -56,6 +56,6 @@ sqlite3 -readonly "$root/settings.db" 'PRAGMA quick_check'
 
 ## Upgrade and rollback
 
-RC3 uses the RC2 schema. library.settings installs missing tables and indexes from library, epg, insights and playlist. catalog.bootstrap can adopt legacy databases. Adding a column to an existing table needs an explicit migration. Test the old shape, upgrade twice and exercise reversal.
+1.0 Stable retains the RC2 and RC3 schema. library.settings installs missing tables and indexes from library, epg, insights and playlist. catalog.bootstrap can adopt legacy databases. Adding a column to an existing table needs an explicit migration. Test the old shape, upgrade twice and exercise reversal.
 
 A portable .relay backup contains selected settings and optional artwork. Check portable.py and bundle.py when adding fields. A rollback directory contains SQLite backups, a manifest and, for a full per-user snapshot, the application. Neither method copies recorded media or desktop keyring entries. See [recovery steps](DEVELOPMENT.md).
