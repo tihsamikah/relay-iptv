@@ -107,7 +107,9 @@ class Player:
         return True
     def render(self,*_):
         if self.handle:
-            self.frames+=bridge.video_render(self.handle);self.draws+=1
+            fresh=bridge.video_render(self.handle)
+            if fresh:self.last_frame=time.monotonic()
+            self.frames+=fresh;self.draws+=1
             if self.pipe and (self.prefs['freeze'] or self.prefs['black']) and time.monotonic()-self.sampled>=.8:
                 self.signature=bridge.video_signature();self.sampled=time.monotonic()
         return True

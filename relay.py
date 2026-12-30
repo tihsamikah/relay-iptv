@@ -197,6 +197,8 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.key_hints()
         self.win.present();background(self.worker)
         self.init_desktop()
+        from media_keys import MediaKeys
+        self.media=MediaKeys(self)
         self.unclean=self.read('session_open',False)
         self.write('session_open',True)
         self.connect('shutdown',self.shutdown_session)
@@ -551,6 +553,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.show_sidebar(not self.side.get_visible())
         if self.playing and self.guide:self.split.set_position(545 if self.side.get_visible() else 640)
     def fullscreen(self):
+        if self.guide_overlay:self.guide_overlay.close()
         if self.compact:self.compact_mode()
         if not self.playing:return
         if self.mini and not self.full:return self.picture()
@@ -613,6 +616,9 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         self.save_dimensions()
         self.flush_quality()
         self.play_group=self.next_group
+        from experience import Drops
+        self.drops=Drops()
+        if self.manual_switch:self.transition.reset()
         self.playing=row;self.track.set_text(row[1]);self.next_guide=0;self.reveal()
         self.recovery_actions.set_visible(False)
         self.history.clear()
@@ -627,6 +633,11 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
         else:self.update(self.page,True)
     def stream_opened(self):
         if not self.playing:return
+        from experience import banner
+        if not self.player.retries:banner(self)
+        else:
+            self.drops.frame_base=0
+            self.drops.previous=[0,0]
         if self.test_hours in ('8','24') and not self.player.quiet:
             self.start_soak(int(self.test_hours))
             self.test_hours=''
@@ -651,6 +662,7 @@ class Relay(Gtk.Application,Providers,Workspace,Review,Housekeeping,Recovery,Cin
             return False
         GLib.timeout_add_seconds(4,refresh_meter)
     def stop(self):
+        self.transition.reset();self.banner_box.set_visible(False)
         if self.compact:self.compact_mode()
         self.player.quiet=False
         if self.capture:self.finish_recording(True)

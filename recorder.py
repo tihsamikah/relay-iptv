@@ -168,7 +168,8 @@ class Recorder(Planner):
             item['job']=dict(job,repeat=0)
             if job.get('episode'):item['episode']=job['episode']
         self.archive.insert(0,item);self.write('archive',self.archive)
-        self.capture=dict(item=item,end=end,clip=clip,scheduled=scheduled,pipe=p.pipe,size=0,changed=time.time())
+        self.capture=dict(item=item,end=end,clip=clip,scheduled=scheduled,pipe=p.pipe,size=0,changed=time.time(),
+                          warnings=p.session.warnings,stalls=p.session.incidents)
         self.announce('Saving buffer' if clip else 'Recording started',row[1]+'  ·  '+show[0])
         self.indicator()
         return True
@@ -203,6 +204,9 @@ class Recorder(Planner):
         item=c['item'];item['duration']=round(time.time()-item['start'])
         item['status']='Finalising'
         item['partial']=bool(interrupted)
+        if 'warnings' in c and not c['clip']:
+            item['timing_warnings']=max(0,self.player.session.warnings-c['warnings'])
+            item['buffer_events']=max(0,self.player.session.incidents-c['stalls'])
         if interrupted:item.setdefault('failure','Playback interrupted')
         if transient and item.get('job'):self.retry_job(item['job'],item['failure'])
         self.write('archive',self.archive)
@@ -386,11 +390,17 @@ class Recorder(Planner):
                 self.jobs.append(job);self.write('record_schedule',self.jobs);d.close()
                 self.announce('Recording scheduled',title+'  ·  '+clock(job['start']))
             warnings=[]
+            if job.get('episode') and any(x.get('episode') in tokens and x['status']=='Saved' and Path(x['path']).is_file() for x in self.archive):
+                warnings.append('This episode is already in your library. Schedule another copy?')
             if self.playing and self.playing[0]!=job['key']:warnings.append('This will switch away from the current channel if still playing.')
             if self.pending_job and self.pending_job[0]['end']>job['start']:
                 note.set_text('Another recording is starting. Review the calendar.');return
             if forecast(self,r[0],job['end']-job['start'])[1]:warnings.append('Estimated size exceeds available space or quota. Recording may stop early.')
             if clashes:
+                for slot,source,winner in plan([*self.jobs,job],job['start'],job['end']):
+                    if source is job:
+                        warnings.append('First showing loses to '+winner['title'] if winner else 'First showing has priority in the queue.')
+                        break
                 warnings.append('One recorder is available. Keep both to use priorities, or replace all overlapping schedules including repeats.')
                 warnings.extend(clock(x['start'])+'  '+x['title']+' · '+PRIORITIES[x.get('priority',1)] for x in clashes[:6])
             if warnings:
@@ -460,6 +470,8 @@ class Recorder(Planner):
                 info=f"{status_text}   ·   {duration(item['duration'])}   ·   {item['resolution']}   ·   {size/1048576:.1f} MiB"
                 card=add(box(True,5),label(('✓  ' if item['watched'] else '')+item['title'],'channel',True),
                          label(stamp,'muted',True),label(info,'live',True))
+                if 'timing_warnings' in item:
+                    card.append(label(f"During capture   ·   {item['buffer_events']} buffer events   ·   {item['timing_warnings']} timing warnings",'muted',True))
                 if item['description']:
                     desc=label(item['description'],'muted',True);desc.set_tooltip_text(item['description']);card.append(desc)
                 if item.get('failure'):card.append(label(item['failure'],'muted',True))

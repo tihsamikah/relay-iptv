@@ -97,6 +97,7 @@ class Diagnostics:
         metrics={}
         readings=label('','channel');readings.set_wrap(True)
         add(body,readings,add(box(False,8),button('Stability test',self.resources),button('Health check',self.health_check)))
+        add(body,add(box(False,8),button('Frame drops',self.drop_log),button('Playback quality',self.health_dialog)))
         graphs=self.playback_graphs(body)
         errors=label('','muted');errors.set_wrap(True)
         add(body,label('RECENT ERRORS','cap'),errors)

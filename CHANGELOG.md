@@ -1,5 +1,14 @@
 # Relay IPTV changelog
 
+## 1.1.0
+
+- Press Shift+G during playback to browse the full guide over live video. Esc closes it.
+- Press I to inspect output and decoder drops or reset the live counters.
+- Find optional smooth recovery and reliability-based failover in Settings → Playback.
+- Choose desktop media controls, channel banners and guide opacity in Settings.
+- Check six-hour guide gaps, compare provider playback quality and review recording interruptions.
+- See clearer switch tracks across themes. Smooth recovery, smart ordering and desktop controls start off.
+
 ## 1.0.0
 
 Welcome to Relay IPTV 1.0 Stable

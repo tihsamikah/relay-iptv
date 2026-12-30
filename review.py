@@ -44,7 +44,7 @@ class Review:
         data=[];selected={};checks=[];options=[]
         summary=label('Checking local schedules…','channel',True)
         bar=Gtk.ProgressBar()
-        mode=choice(['Needs attention','Strong matches','Review suggestions','Prior approvals','Provider','External','Shared','Missing','Expired','All channels','Current only'])
+        mode=choice(['Needs attention','Strong matches','Review suggestions','Prior approvals','Provider','External','Shared','Missing','Expired','All channels','Current only','Gaps in next 6 hours'])
         field=Gtk.SearchEntry(placeholder_text='Search channels',hexpand=True)
         fav=Gtk.CheckButton(label='Favourites')
         filters=[choice([t]) for t in ('All providers','All countries','All groups')]
@@ -72,20 +72,23 @@ class Review:
             n=len(scope);good=n-totals['Missing']-totals['Expired']
             bar.set_fraction(good/n if n else 0)
             bar.set_show_text(True)
-            bar.set_text(f'{100*good/n if n else 0:.1f}% covered   ·   {sum(r[10] for r in scope):,} current only')
+            bar.set_text(f'{100*good/n if n else 0:.1f}% covered   ·   {sum(r[-1] for r in scope):,} current only')
             summary.set_text(f'{good:,} / {n:,} covered   ·   '+ '   ·   '.join(f'{totals[t]:,} {t.lower()}' for t in ('Provider','External','Shared','Missing','Expired'))+f'   ·   {sum(bool(r[8]) for r in scope):,} suggested')
             summary.set_tooltip_text(summary.get_text())
             index=mode.get_selected()
             def include(r):
-                if index==0:return r[10] or r[6] in ('Missing','Expired')
-                if index==10:return r[10]
+                if index==0:return r[-1] or r[6] in ('Missing','Expired')
+                if index==10:return r[-1]
+                if index==11:return r[10] is not None
                 if index<=3:return r[7]==['','Strong','Review','Prior approval'][index]
                 return index==9 or r[6]==mode.get_selected_item().get_string()
             rows=[r for r in scope if include(r)]
             if page:items.append(button('Previous',lambda:draw(page=page-1)))
             for r in rows[page*50:page*50+50]:
-                k,name,provider,country,g,star,status,confidence,suggestion,orig,last=r
+                k,name,provider,country,g,star,status,confidence,suggestion,orig,gap,last=r
                 if last:status+=" · Current only"
+                if gap is not None:
+                    status+=' · Gap '+('now' if gap<=time.time() else time.strftime('%H:%M',time.localtime(gap)))
                 line=add(box(False,8),add(box(True,2),label(name,'channel',True),label(g+'   ·   '+status,'muted',True)))
                 if suggestion:
                     line.append(label(confidence+'   ·   '+suggestion[0],'live',True))

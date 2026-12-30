@@ -138,7 +138,7 @@ class Logos:
         img=Gtk.Image.new_from_pixbuf(pix);img.set_pixel_size(widget.img_size)
         widget.remove(widget.get_first_child());widget.append(img)
 
-def timeline(start,shows=None,span=7200,details=None,stars=(),schedule=None,badges=None,*,light=False):
+def timeline(start,shows=None,span=7200,details=None,stars=(),schedule=None,badges=None,*,light=False,overlay=False):
     header=shows is None
     area=Gtk.DrawingArea(hexpand=True,content_height=28 if header else 48)
     def fmt(t):return time.strftime('%H:%M',time.localtime(t))
@@ -153,6 +153,21 @@ def timeline(start,shows=None,span=7200,details=None,stars=(),schedule=None,badg
         gesture=Gtk.GestureClick(button=0)
         gesture.connect('pressed',pressed);area.add_controller(gesture)
         area.set_cursor_from_name('pointer')
+    selected=0
+    if overlay and details:
+        area.set_focusable(True)
+        def key_press(_,key,code,state):
+            nonlocal selected
+            if key in (Gdk.KEY_Return,Gdk.KEY_KP_Enter):
+                details(shows[selected] if shows else None)
+                return True
+            if key in (Gdk.KEY_Left,Gdk.KEY_Right) and shows:
+                selected=max(0,min(len(shows)-1,selected+(1 if key==Gdk.KEY_Right else -1)))
+                area.queue_draw();return True
+            return False
+        keys=Gtk.EventControllerKey()
+        keys.connect('key-pressed',key_press);area.add_controller(keys)
+        area.connect('notify::has-focus',lambda *_:area.queue_draw())
     if not header and shows:area.set_tooltip_text('\n'.join(f'{fmt(a)} – {fmt(b)}   {title}' for title,a,b,*meta in shows))
     def draw(widget,cr,width,height):
         layout=PangoCairo.create_layout(cr)
@@ -175,7 +190,7 @@ def timeline(start,shows=None,span=7200,details=None,stars=(),schedule=None,badg
             x=(now-start)*width/span
             cr.set_source_rgb(*marker);cr.rectangle(x,0,3,height);cr.fill();return
         if not shows:text(10,14,width-14,'No listing  ·  Assign EPG',dim)
-        for title,a,b,*meta in shows:
+        for index,(title,a,b,*meta) in enumerate(shows):
             x=max(0,(a-start)*width/span);right=min(width,(b-start)*width/span)
             if right-x<2:continue
             active=a<=now<b
@@ -190,8 +205,11 @@ def timeline(start,shows=None,span=7200,details=None,stars=(),schedule=None,badg
                     color=pale if light else dark
                     break
             if active and not cat:color=(.86,.83,1) if light else (.28,.23,.51)
-            cr.set_source_rgb(*color)
+            cr.set_source_rgba(*color,.65 if overlay else 1)
             cr.rectangle(x+1,1,right-x-2,height-2);cr.fill()
+            if overlay and area.has_focus() and index==selected:
+                cr.set_source_rgb(*marker);cr.set_line_width(3)
+                cr.rectangle(x+2,2,max(1,right-x-4),height-4);cr.stroke()
             text(x+7,4,right-x-12,(badges(title,a,b) if badges else '')+('★  ' if title.casefold() in stars else '')+title,ink)
             text(x+7,24,right-x-12,fmt(a)+' – '+fmt(b),dim)
         x=(now-start)*width/span

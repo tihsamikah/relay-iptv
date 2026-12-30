@@ -75,6 +75,9 @@ class Signal:
 class Recovery:
     def recovery_event(self,reason):
         self.incidents+=1
+        if hasattr(self,'drops'):
+            self.drops.frame_total+=max(0,self.player.frames-self.drops.frame_base)
+            self.drops.frame_base=self.player.frames
         self.event(reason)
         if self.capture:
             self.capture['item']['failure']=reason

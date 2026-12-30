@@ -1,6 +1,6 @@
 # Building and testing Relay IPTV
 
-The supported development environment is a Linux desktop with GTK 4, OpenGL and Python 3. Arch Linux and CachyOS are the primary targets. Run the following from the checkout as your desktop user.
+The supported development environment is a Linux desktop with GTK 4, OpenGL and Python 3. Arch Linux and Arch-based distributions are the primary targets. Run the following from the checkout as your desktop user.
 
 ## Build the bridge
 

@@ -18,6 +18,16 @@ def reliable(records):
     return max(eligible,key=lambda r:(r[1]/(r[1]+r[2]+r[3]),-r[3],r[1])) if len(eligible)>1 else None
 
 
+def approved_order(state,key,smart):
+    rows=state.execute('''select a.alt,coalesce(h.good,0),coalesce(h.stalled,0),coalesce(h.failures,0)
+        from alternatives a left join health h on h.k=a.alt where a.k=? order by a.priority''',(key,)).fetchall()
+    if smart:
+        # Preserve the user's tie order. Leave untested versions in their original slots.
+        ranked=iter(sorted((r for r in rows if r[1]+r[2]>=60),key=lambda r:-r[1]/(r[1]+r[2]+r[3])))
+        rows=[next(ranked) if r[1]+r[2]>=60 else r for r in rows]
+    return [r[0] for r in rows]
+
+
 class Quality:
     def log_quality(self,key,event,rate):
         bucket=int(time.time())//60*60
@@ -64,12 +74,27 @@ class Quality:
         period=Gtk.DropDown.new_from_strings(['24 hours','7 days','30 days','All time'])
         items=box(True,5)
         note=label('Select a channel to compare alternatives. Pauses and startup are excluded.','muted')
-        add(p,add(box(False,10),label('Viewing history','channel',True),period),note,scroll(items))
+        providers=Gtk.CheckButton(label='By provider')
+        add(p,add(box(False,10),label('Viewing history','channel',True),providers,period),note,scroll(items))
         def draw(page=0,focus=None):
             while w:=items.get_first_child():items.remove(w)
             idx=period.get_selected()
             records=totals(self.state,(1,7,30)[idx],time.time()) if idx<3 else self.state.execute(
                 'select *,null,null from health order by good+stalled desc').fetchall()
+            if providers.get_active():
+                grouped={}
+                with closing(db('channels')) as c:
+                    has_provider=any(r[1]=='provider' for r in c.execute('pragma table_info(ch)'))
+                    for key,good,stalled,failures,*_ in records:
+                        feed=c.execute('select provider from ch where k=? limit 1',(key,)).fetchone() if has_provider else None
+                        name=self.playlists.get(feed[0],{}).get('name','Unknown') if feed else 'Other'
+                        stats=grouped.setdefault((name,feed),[0,0,0])
+                        stats[0]+=good;stats[1]+=stalled;stats[2]+=failures
+                for (name,_),(good,stalled,failures) in sorted(grouped.items(),key=lambda x:x[0][0]):
+                    pct=f'{good/(good+stalled):.2%}' if good+stalled else '—'
+                    items.append(add(box(True,4,8),label(name,'channel'),label(f'{pct} playing   ·   {stalled} s stalled   ·   {failures} interruptions','muted')))
+                if not grouped:items.append(label('No measurements in this period.','muted'))
+                return
             best=None
             if focus:
                 keys={focus}
@@ -93,4 +118,5 @@ class Quality:
                     if idx<3:desc.append(label(f'{r[6]} buffering events   ·   ~{r[2]} s buffering   ·   {r[7]} frames dropped','muted',True))
                     b.set_child(desc);items.append(b)
             if len(records)>(page+1)*40:items.append(button('More',lambda:draw(page+1,focus)))
+        providers.connect('toggled',lambda *_:draw())
         period.connect('notify::selected',lambda *_:draw());draw();d.present()

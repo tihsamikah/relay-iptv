@@ -47,3 +47,9 @@ On interruption, the recorder and recovery policy can take over. Otherwise, auto
 - Closing to the tray can leave scheduled jobs running. A full exit warns about imminent jobs and waits for finalisation or library updates. The next launch checks the previous session marker before autoplay.
 
 Use the [development guide](DEVELOPMENT.md) to reproduce a problem without a provider account.
+
+## Playback surfaces in 1.1
+
+The optional Transition in experience.py samples presentation time and captures a transient paintable of the GL area when progress stops. A fresh render and advancing presentation time trigger the fade. The overlay does not change demuxed packets. The guide reuses Schedule in tvguide.py and disconnects its refresh timer on dismissal. Drop observations are bounded in memory and sampled separately from the long-term quality database.
+
+media_keys.py registers a player only on the local session bus when enabled. It supports transport commands on the existing player and rejects OpenUri. Do not include stream addresses in MPRIS metadata.

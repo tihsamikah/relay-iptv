@@ -32,7 +32,7 @@ class InputTests(unittest.TestCase):
         self.assertEqual(restore_bindings(BINDINGS),BINDINGS)
 
     def test_drawer_defers_focus_and_allows_subsequent_typing(self):
-        app=Mock()
+        app=Mock(guide_overlay=None)
         with patch('cinema.later') as later:
             Cinema.drawer_open(app)
         app.drawer_find.set_text.assert_called_once_with('')
@@ -46,7 +46,7 @@ class InputTests(unittest.TestCase):
         self.assertFalse(Controls.key(app,None,Gdk.KEY_b,56,0))
 
     def test_escape_dismisses_info_first(self):
-        app=Mock()
+        app=Mock(guide_overlay=None)
         app.drawer.get_visible.return_value=False
         self.assertTrue(Controls.key(app,None,Gdk.KEY_Escape,9,0))
         app.toggle_stats.assert_called_once()

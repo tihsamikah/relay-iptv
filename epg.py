@@ -144,6 +144,17 @@ def identity(title,sid):
     return sid.casefold()+'|'+stem(title)
 
 
+def first_gap(intervals,now,hours=6):
+    """Return the first gap of five minutes or longer in sorted programme intervals."""
+    cursor=now
+    end=now+hours*3600
+    for start,stop in intervals:
+        if min(start,end)-cursor>=300:return cursor
+        cursor=max(cursor,stop)
+        if cursor>=end:return None
+    return cursor if end-cursor>=300 else None
+
+
 def coverage(now):
     """Build station indexes once. Never open a provider connection during matching."""
     import catalog
@@ -181,8 +192,12 @@ def coverage(now):
     # Query each ordinary station once. Resolve custom assignments through the
     # same merge path as the guide, including offsets and gap filling.
     current_only=set()
+    gaps={};custom_gaps={}
     if expiry:
         with closing(lib.db('guide')) as guide:
+            rows=guide.execute('select id,start,stop from epg where stop>? and start<? order by id,start',(now,now+21600))
+            for sid,group in groupby(rows,lambda r:r[0]):
+                gaps[sid]=first_gap(((r[1],r[2]) for r in group),now)
             current_only={sid for sid, in guide.execute(
                 'select id from epg where stop>? group by id having max(start)<=?',(now,now))}
 
@@ -205,6 +220,8 @@ def coverage(now):
                 if key not in overrides and key not in links:continue
                 entries=resolve(guide,state,key,orig,now,now+366*86400,True)
                 if entries and entries[0][1]<=now and len(entries)==1:corrected.add(key)
+                visible=resolve(guide,state,key,orig,now,now+21600)
+                custom_gaps[key]=first_gap(((r[1],r[2]) for r in visible),now)
     siblings=defaultdict(set)
     for k,title,sid,g,provider,country,lang in data:
         target=overrides.get(k,(sid,0))[0]
@@ -243,5 +260,5 @@ def coverage(now):
                            bool(re.search(r'\b(north|south|east|west|regional|local)\b',title,re.I)))
                 confidence='Review' if uncertain else 'Strong'
         last=(k in corrected if k in overrides or k in links else sid in current_only)
-        rows.append((k,name,provider,country,g,k in stars,status,confidence,suggestion,orig,last))
+        rows.append((k,name,provider,country,g,k in stars,status,confidence,suggestion,orig,custom_gaps.get(k,gaps.get(sid,now)),last))
     return rows

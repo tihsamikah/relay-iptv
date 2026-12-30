@@ -82,6 +82,14 @@ class Browse:
         .title {{font-size:{round(25*scale)}px;}} .cap {{font-size:{round(11*scale)}px;}}
         .muted,.num {{font-size:{round(12*scale)}px;}}'''
         css+=f'''
+        switch {{background:{'#acb9cf' if self.prefs['theme']==2 else '#535b70'};border:1px solid {dim};border-radius:18px;min-width:48px;min-height:24px;}}
+        switch:checked {{background:{accent};border-color:{accent};}}
+        switch slider,switch:checked slider {{background:white;border:1px solid #596580;border-radius:50%;min-width:22px;min-height:22px;}}
+        switch:hover {{outline:2px solid {accent};outline-offset:2px;}}
+        .overguide {{background:alpha({surface},{self.prefs['guide_opacity']/100});border:1px solid {edge};border-radius:14px;padding:16px;color:{ink};}}
+        .overguide .epg-line {{background:transparent;}}
+        .overguide button.current {{background:{accent};color:white;}}
+        .overguide button.current label {{color:white;}}
         .brand {{font-size:19px;}}
         .title link,.title link:visited {{color:{ink};text-decoration-line:none;}}
         .title link:hover,.title link:focus {{color:{accent if self.prefs['theme']==2 else '#b8aaff'};text-decoration-line:underline;}}

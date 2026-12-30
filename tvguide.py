@@ -33,6 +33,15 @@ def indicators(app,key,sid):
 
 
 class Guide:
+    def overlay_guide(self):
+        if self.guide_overlay:self.guide_overlay.close();return
+        if not self.playing or self.mini:return
+        if not self.full:self.fullscreen()
+        if self.hide_timer:GLib.source_remove(self.hide_timer);self.hide_timer=None
+        self.stats.set_visible(False);self.hud.set_visible(False)
+        self.screen.set_cursor_from_name('default')
+        Schedule(self,overlay=True)
+
     def full_guide(self):
         Schedule(self)
 
@@ -105,9 +114,17 @@ class Guide:
 
 
 class Schedule:
-    def __init__(self,app):
-        self.app=app
-        self.window,p=app.dialog('TV guide',1220,770)
+    def __init__(self,app,overlay=False):
+        self.app=app;self.overlay=overlay
+        if overlay:
+            app.guide_overlay=self
+            self.window=app.win
+            p=self.panel=style(box(True,9,16),'overguide')
+            if app.prefs['bottom_guide']:
+                p.set_valign(Gtk.Align.END)
+                p.set_size_request(-1,max(330,app.screen.get_height()//2))
+            app.screen.add_overlay(p)
+        else:self.window,p=app.dialog('TV guide',1220,770)
         self.rev=0;self.page=0;self.anchor=None;self.closed=False
         self.mode=choice(['Current list','All channels','Favourites','What’s on now · Favourites'])
         self.search=Gtk.SearchEntry(placeholder_text='Search channels',hexpand=True)
@@ -124,7 +141,7 @@ class Schedule:
                      self.date,button('Now',lambda:self.move(0),'primary'),button('1 h ›',lambda:self.move(3600)),
                      button('+1 day',lambda:self.move(86400)),self.zoom)
         add(p,add(box(False,8),self.mode,self.search,button('Find programme',app.programme_search),
-                  button('Coverage',app.guide_health),button('Close',self.window.close)),self.nav,
+                  button('Coverage',app.guide_health),button('Close',self.close if overlay else self.window.close)),self.nav,
             add(box(False,8),label('Channel width','muted'),self.width,label('Row height','muted'),self.height,
                 label('● REC  Recording      ◷  Reminder','muted',True)),self.axis,self.view,
             add(box(False,8),self.status,self.prev,self.next))
@@ -132,18 +149,34 @@ class Schedule:
         self.search.connect('search-changed',lambda *_:self.load(0))
         for w,s in [(self.width,'value-changed'),(self.height,'value-changed'),(self.zoom,'notify::selected')]:
             w.connect(s,lambda *_:self.load(self.page,True))
+        if overlay:
+            self.timer=GLib.timeout_add_seconds(30,self.tick)
+            self.load(app.page);self.search.grab_focus()
+            if app.prefs['bottom_guide']:
+                def fit():
+                    if self.closed:return False
+                    p.set_size_request(-1,max(330,app.screen.get_height()//2))
+                    return False
+                GLib.timeout_add(350,fit)
+            return
         self.window.connect('close-request',self.close)
         self.window.connect('notify::is-active',lambda *_:self.load(self.page,True) if self.window.is_active() else None)
         self.timer=GLib.timeout_add_seconds(30,self.tick)
         self.window.present();self.load(0)
 
     def close(self,*_):
-        self.closed=True;GLib.source_remove(self.timer)
+        if self.closed:return False
+        self.closed=True;self.rev+=1;GLib.source_remove(self.timer)
+        if self.overlay:
+            self.app.screen.remove_overlay(self.panel);self.app.guide_overlay=None
+            self.app.player.area.grab_focus();self.app.reveal()
         for k,v in [('epg_width',self.width.get_value_as_int()),('epg_height',self.height.get_value_as_int()),('epg_zoom',self.zoom.get_selected())]:
             self.app.write(k,v)
         return False
 
     def tick(self):
+        focus=self.window.get_focus()
+        if self.overlay and focus and focus.is_ancestor(self.rows):return True
         if self.window.is_active():self.load(self.page,True)
         return not self.closed
 
@@ -175,8 +208,16 @@ class Schedule:
         start=self.start=self.anchor or int(time.time()//unit)*unit
         self.date.set_label(clock(start))
         self.nav.set_visible(not now)
+        pinned=self.app.playing if self.overlay and not index and not self.search.get_text() else None
         def work():
-            try:result=query(mode,group,term,page,lambda:rev==self.rev,None if now else start,span)
+            try:
+                result=query(mode,group,term,page,lambda:rev==self.rev,None if now else start,span)
+                if pinned:
+                    rows,total,current,shows=result
+                    rows[:]=[pinned]+[r for r in rows if r[0]!=pinned[0]]
+                    if pinned[0] not in shows and (ROOT/'guide.db').exists():
+                        with closing(db('guide')) as c,closing(db('settings')) as state:
+                            shows[pinned[0]]=epg.resolve(c,state,pinned[0],pinned[3],start,start+span)
             except Exception:
                 if rev==self.rev:later(self.status.set_text,'Could not read schedules. Refresh the guide.')
                 return
@@ -198,6 +239,9 @@ class Schedule:
             channel.set_child(add(box(True,3),label(name,'channel',True),label(g,'muted',True)))
             channel.get_child().get_first_child().set_max_width_chars(1)
             channel.get_child().get_last_child().set_max_width_chars(1)
+            if self.overlay and self.app.playing and key==self.app.playing[0]:
+                channel.add_css_class('current')
+                channel.get_child().get_first_child().set_text('▶  '+name)
             channel.set_tooltip_text(name+' · Play channel')
             entries=shows.get(key,[])
             def detail(entry,r=row,s=sid):
@@ -213,7 +257,7 @@ class Schedule:
                         label(f'{clock(a)}   ·   {max(1,int((b-time.time())/60))} min left   ·   '+entries[4],'live',True)))
                 else:cell.set_child(label('No current listing  ·  Assign EPG','muted',True))
             else:
-                cell=timeline(start,entries,span,detail,self.app.starred,lambda show,r=row,s=sid:self.app.schedule_show(s,show,r),marks,light=self.app.prefs['theme']==2)
+                cell=timeline(start,entries,span,detail,self.app.starred,lambda show,r=row,s=sid:self.app.schedule_show(s,show,r),marks,light=self.app.prefs['theme']==2,overlay=self.overlay)
             line=style(add(box(),channel,cell),'epg-line')
             line.set_size_request(-1,self.height.get_value_as_int());self.rows.append(line)
         if not rows:self.rows.append(multiline('No matching favourites. Star channels in the library first.' if now else 'No channels in this view. Try another list or clear the search.'))
@@ -222,4 +266,6 @@ class Schedule:
         if not keep:self.view.get_vadjustment().set_value(0)
 
     def watch(self,row):
-        self.window.close();self.app.play(row)
+        if self.overlay:self.close()
+        else:self.window.close()
+        self.app.play(row)

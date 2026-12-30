@@ -50,3 +50,9 @@ DEFAULTS.update(guide_days=0,rank_by=6,quota=0,warn_gb=2,keep_days=30,
                 nav_sources=True,nav_tools=True,include_logos=False)
 LIMITS.update(rec_retries=(0,5),rec_delay=(5,300))
 DEFAULTS.update(rec_retries=1,rec_delay=15)
+
+DEFAULTS.update(smooth=False,transition=1,fade_ms=350,stall_ms=500,fade_sound=False,
+                stall_note=True,smart_order=False,banner=True,banner_seconds=4,
+                guide_opacity=85,bottom_guide=False,media_keys=False)
+LIMITS.update(transition=(0,2),fade_ms=(100,1000),stall_ms=(250,5000),
+              banner_seconds=(1,15),guide_opacity=(50,100))

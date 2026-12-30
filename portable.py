@@ -20,7 +20,7 @@ RANGES = {'threshold':(1,4),'font':(11,20),'interval':(30,120),'logo_size':(18,6
           'sidebar_width':(100,20000)}
 from tuning import LIMITS
 RANGES.update(LIMITS)
-FLAGS = {'nav_recent','nav_fav','nav_sources','nav_tools','include_logos','black','freeze','audio_loss','tray','hide_close','only_favourites','large_hud','pin','disk_logos','show_restart','show_info','show_mini','show_volume','show_seek','expiry_alerts','adaptive','confirm_stop','measure','confirm_hide','failover','logos','muted','recover','hardware','remember','autoplay'}
+FLAGS = {'smooth','fade_sound','stall_note','smart_order','banner','bottom_guide','media_keys','nav_recent','nav_fav','nav_sources','nav_tools','include_logos','black','freeze','audio_loss','tray','hide_close','only_favourites','large_hud','pin','disk_logos','show_restart','show_info','show_mini','show_volume','show_seek','expiry_alerts','adaptive','confirm_stop','measure','confirm_hide','failover','logos','muted','recover','hardware','remember','autoplay'}
 
 
 @contextlib.contextmanager

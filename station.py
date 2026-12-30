@@ -134,7 +134,8 @@ class Station:
         self.event('Stream interrupted')
         self.breaks=[t for t in self.breaks if time.monotonic()-t<300]+[time.monotonic()]
         if len(self.breaks)<self.prefs['threshold'] or not self.prefs['failover']:return False
-        for (alt,) in self.state.execute('select alt from alternatives where k=? order by priority',(self.primary,)):
+        from quality import approved_order
+        for alt in approved_order(self.state,self.primary,self.prefs.get('smart_order',False)):
             if alt in self.tried:continue
             candidate=by_key(alt)
             if not candidate:continue

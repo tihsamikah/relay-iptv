@@ -23,6 +23,13 @@ class Viewing:
         self.zap_target=None
         self.screen=style(Gtk.Overlay(hexpand=True,vexpand=True),'screen')
         self.screen.set_child(self.player.area)
+        from experience import Transition,Drops
+        self.guide_overlay=None;self.drops=Drops()
+        self.transition=Transition(self)
+        self.transition.timer=None
+        self.banner_box=style(box(False,14,20),'hud','playback-hud')
+        self.banner_box.set_visible(False);self.banner_box.set_valign(Gtk.Align.START)
+        self.banner_box.set_can_target(False);self.screen.add_overlay(self.banner_box)
         self.init_studio()
         self.hud=style(box(True,12),'hud','playback-hud')
         self.hud.set_valign(Gtk.Align.END)
@@ -55,7 +62,7 @@ class Viewing:
         self.hud.set_visible(False)
         self.screen.add_overlay(self.hud)
         panel=self.info_panel=box(True,6)
-        self.stats=style(Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+        self.stats=style(Gtk.ScrolledWindow(overlay_scrolling=False,hscrollbar_policy=Gtk.PolicyType.NEVER,
             propagate_natural_height=True,max_content_height=540),'hud','information')
         self.stats.set_child(panel)
         self.stats.set_halign(Gtk.Align.END);self.stats.set_valign(Gtk.Align.START)
@@ -66,13 +73,15 @@ class Viewing:
         self.metrics={}
         for section,keys in [('VIDEO',('Resolution','Frame rate','Video','Decoder')),
                              ('AUDIO',('Audio','Sample rate','Channels')),
-                             ('PERFORMANCE',('Playback','Health','Bitrate','Buffer','Frames','Dropped frames','Reconnects')),
-                             ('THIS SESSION',('Watching time','Availability','Buffering incidents','Total buffering','Longest interruption','Timing warnings','Average bitrate'))]:
+                             ('PERFORMANCE',('Playback','Health','Bitrate','Buffer','Frames','Output drops','Reconnects')),
+                             ('THIS SESSION',('Watching time','Availability','Buffering incidents','Total buffering','Longest interruption','Timing warnings','Average bitrate')),
+                             ('FRAME DIAGNOSTICS',('Decoder drops','Drops in 60 s','Last drop','Pattern'))]:
             title=label(section,'live');title.set_margin_top(5);panel.append(title)
             for key in keys:
                 value=label('—','channel',True);value.set_xalign(1)
                 self.metrics[key]=value
                 panel.append(add(box(False,10),label(key,'muted'),value))
+        panel.append(add(box(False,6),button('Drop history',self.drop_log),button('Reset drops',self.reset_drops)))
         self.graph_title=label('LIVE HISTORY','live')
         self.graph_title.set_margin_top(7)
         panel.append(self.graph_title)
@@ -109,6 +118,11 @@ class Viewing:
         self.idle_guard.update(not stopping and self.win.get_visible() and (live or self.local_active))
 
     def video_tick(self):
+        self.media.sync()
+        if self.playing and self.prefs['smooth']:
+            if not self.transition.timer:self.transition.timer=GLib.timeout_add(40,self.transition.tick)
+        elif self.transition.timer:
+            GLib.source_remove(self.transition.timer);self.transition.timer=None;self.transition.reset()
         self.sync_idle()
         self.refresh_seek()
         if self.playing:
@@ -134,8 +148,11 @@ class Viewing:
         elif p.pipe:
             if time.monotonic()-p.last_move>2:state='Buffering'
             elif p.previous is not None:state='Playing'
-        dropped=p.get('frame-drop-count')
-        frames=p.frames+max(0,dropped)
+        from experience import window_state
+        if sample and p.pipe and p.previous is not None:
+            self.drops.sample(time.monotonic(),p.get('frame-drop-count'),p.get('decoder-frame-drop-count'),window_state(self.win))
+        dropped=self.drops.count[0]
+        frames=self.drops.frame_total+max(0,p.frames-self.drops.frame_base)+dropped
         drop=fmt(dropped)
         if frames and dropped>=0:drop+=f'  ({100*dropped/frames:.2f}%)'
         health=('Stable' if buffer>=2 else 'Low buffer' if buffer>=0 else 'Live') if state=='Playing' else state
@@ -151,8 +168,26 @@ class Viewing:
                 p.text('audio-params/channels') or '—',state,health,
                 fmt(bitrate/1e6,' Mb/s',2) if bitrate>0 else '—',
                 fmt(buffer,' s',1) if buffer<3600 else '—',fmt(frames),drop,str(getattr(p,'reconnections',0))]
-        values.extend(p.session.values())
+        values.extend(p.session.values());values.extend(self.drops.values())
         for w,v in zip(self.metrics.values(),values):w.set_text(v)
+
+    def reset_drops(self):
+        from experience import Drops
+        self.drops=Drops()
+        self.drops.previous=[max(0,int(self.player.get(key))) for key in ('frame-drop-count','decoder-frame-drop-count')]
+        self.drops.frame_base=self.player.frames
+        self.drops.frame_total=0
+        samples=[(buffer,rate,0) for buffer,rate,_ in self.history]
+        self.history.clear();self.history.extend(samples)
+        self.measure()
+
+    def drop_log(self):
+        d,p=self.dialog('Frame drops',510,440)
+        p.append(Gtk.Label(label='Latest 20 samples with drops. Window focus is a clue, not a diagnosis. Output drops affect display and do not measure packet loss.',wrap=True,xalign=0))
+        body=box(True,7)
+        for message in self.drops.events:body.append(label(message))
+        if not self.drops.events:body.append(label('No drops observed since tune or reset.'))
+        add(p,scroll(body),button('Close',d.close));d.present()
 
     def toggle_stats(self):
         if not self.playing:return
@@ -165,7 +200,7 @@ class Viewing:
         self.screen.set_cursor_from_name('default')
         if self.prefs['large_hud']:self.hud.add_css_class('big')
         else:self.hud.remove_css_class('big')
-        if self.drawer.get_visible():
+        if self.guide_overlay or self.drawer.get_visible():
             self.hud.set_visible(False);return
         self.hud.set_visible(self.full)
         if not self.full:self.rail.set_visible(False)

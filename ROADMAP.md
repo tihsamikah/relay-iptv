@@ -1,6 +1,6 @@
 # Relay IPTV desktop roadmap
 
-**v1.0.0 Stable** is available for Arch Linux and CachyOS with KDE Plasma on Wayland. It retains the RC3 playback engine and data formats.
+**v1.1.0** is available for Arch Linux and Arch-based distributions with KDE Plasma on Wayland. Live playback still uses a single transport and a RAM-only packet cache.
 
 ## Remaining validation for 1.0
 
@@ -214,34 +214,26 @@ These are planned checks. Record actual results and outstanding issues during RC
 | Backup and restore | Verify integrity and restored settings |
 | Upgrade from v0.9 | Preserve preferences, library edits, favourites, schedules and connection limits |
 
-## After v1.0
+## v1.1 — Viewing and diagnostics
 
-**Next release · Switch visibility**
+- [x] Improve slide switch visibility and focus across themes.
+- [x] Offer optional smooth playback recovery with adjustable duration, sound fade-in and a buffering indicator.
+- [x] Open a full or lower-half guide over playback with Shift+G. Keep the current stream and return focus with Esc.
+- [x] Add a configurable channel banner, upcoming guide gap checks and ranking of approved alternatives.
+- [x] Add provider playback comparisons, recording quality notes, conflict previews and saved episode warnings.
+- [x] Show decoder and output drops, latest observation times, window state, rolling totals and a reset action.
+- [x] Support opt-in desktop media keys over the Linux session bus.
+- [x] Publish the Arch package, issue templates and demonstration screenshots.
+- [ ] Activate the offline GitHub Actions checks in docs/arch-checks.yml.example with a workflow-authorised account.
+- [ ] Check transitions and audio sync with real sport and different hardware decoders.
+- [ ] Evaluate a maintained AUR package. The checkout PKGBUILD uses local files. An AUR recipe needs a pinned upstream archive, checksums, a source-directory build and clean chroot validation.
 
-- [ ] Give off switches a clearly visible track and border in the Light theme. Keep the thumb distinct at both ends and use the accent colour when on. Check Settings → Recovery and other switches in Light, Dark and OLED before interaction, on hover and with keyboard focus.
+## After v1.1
 
 | Proposed release | Direction |
 | --- | --- |
-| v1.1 | Smooth Playback Recovery, full guide overlay, further EPG and recording enhancements |
 | v1.2 | Optional catch-up television |
 | v1.3 | Further performance and personalisation improvements |
-
-### v1.1 proposal — Smooth Playback Recovery
-
-Soften the visible jump when live video resumes after a stall. A transition cannot restore missing footage.
-
-- [ ] Add an optional **Settings → Playback → Smooth Recovery** control, off by default. Offer Crossfade, Dim and Fade to black, a 100–1,000 ms transition duration and a minimum stall duration.
-- [ ] Detect stalls using playback progress and buffering signals. Ignore intentional pauses, static scenes and timestamp corrections that leave playback moving.
-- [ ] Hold the last displayed frame during a stall. Start the return transition only when fresh frames are playing, including after a reconnect. Offer gentle audio fades and a subtle buffering indicator as separate options.
-- [ ] Apply effects only to playback output. Preserve the original stream and recordings, keep buffering in RAM and avoid extra connections or re-encoding.
-- [ ] Test with live sport and simulated interruptions. As a starting point, ignore stalls under 250 ms, crossfade on recovery below one second, dim at one second and fade towards black after three seconds. Check for false triggers, added delay and audio sync issues before settling on defaults.
-
-### v1.1 proposal — Full guide over live TV
-
-- [ ] Toggle the full TV guide over playback with a configurable shortcut (suggested `Shift+G`). Keep `B` for the side guide and `G` for the separate guide. Close with `Esc` and return focus to playback.
-- [ ] Open at the current time with the playing channel highlighted. Keep video and audio running on the same connection while browsing. Selecting the current channel should preserve its buffer.
-- [ ] Allow 50–100% background opacity while keeping text and controls fully opaque. Consider an optional layout covering the bottom 40–60% of the screen.
-- [ ] Support keyboard and mouse navigation, programme details, reminders and recording schedules. Keep the opening shortcut out of search.
 
 ---
 

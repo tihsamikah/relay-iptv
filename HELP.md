@@ -1,5 +1,13 @@
 # Troubleshooting
 
+## Frame drops and playback recovery
+Press I for Frame diagnostics. A sustained pattern means three or more positive samples in the last four seconds. The timestamp records when the counter changed between polls. Active and Background describe focus. A background window can still be visible. The decoder and output counters cannot identify which device caused a problem.
+
+Try Reset drops and watch for a minute without moving the window. Compare with a minute spent minimised. A stall during an interrupted stream may leave a partial recording. Settings → Playback → Smooth recovery only changes the viewing experience.
+
+## Desktop controls
+Enable Desktop media keys in Settings → Desktop for local Play, Pause, Stop, Next, Previous and volume control. If another player receives the keys, select Relay IPTV in the desktop media widget. Keyboard shortcuts inside the player remain independent.
+
 ## Subtitles
 Press S to toggle subtitles on this channel. In Settings → Playback → Subtitles and preferred languages, select Use default to follow the global switch. Some streams have no subtitle tracks.
 

@@ -6,7 +6,7 @@ from widgets import add,box,button,label,scroll,style
 KEYS={
  'General':{'Shortcuts':'F1','Help':'<Control>F1','Settings':'<Control>comma','Find channels':'<Control>f','Select page':'<Control>a','Mute':'m'},
  'Playback':{'Toggle subtitles':'s','Record':'<Control>r','Browse full screen':'b','Sleep timer':'<Control>t','Pause / resume':'space','Restart stream':'r','Stream information':'i','Full screen':'f',
-             'Picture in picture':'p','Previous channel':'l','TV guide':'g'},
+             'Picture in picture':'p','Previous channel':'l','TV guide':'g','Guide over video':'<Shift>g'},
  'Timeshift':{'Rewind':'j','Forward':'k','Go live':'End'},
  'Video focus or full screen':{'Next channel':'Up','Channel back':'Down','Volume up':'Right','Volume down':'Left'}}
 BINDINGS={key:Gtk.accelerator_name(*Gtk.accelerator_parse(v)[1:]) for actions in KEYS.values() for key,v in actions.items()}
@@ -110,6 +110,11 @@ class Controls:
         if getattr(self,'opening_code',None)==code:self.opening_code=None
 
     def key(self,ctl,key,code,state):
+        if getattr(self,'guide_overlay',None):
+            if code==getattr(self,'opening_code',None):return True
+            if key==Gdk.KEY_Escape or combo(key,state)==self.bindings['Guide over video']:
+                self.guide_overlay.close();return True
+            return False
         if self.drawer.get_visible():
             if key==Gdk.KEY_Escape:self.drawer_close();return True
             if code==getattr(self,'opening_code',None):return True
@@ -140,6 +145,7 @@ class Controls:
             if char in '0123456789':self.number_input(char);return True
         if self.playing:
             actions.update({'Toggle subtitles':self.toggle_subtitles,'Record':self.record_dialog,'Sleep timer':self.timer_dialog})
+            if not self.mini:actions['Guide over video']=self.overlay_guide
             if self.full:actions['Browse full screen']=self.drawer_open
             actions.update({'Full screen':self.fullscreen,'Pause / resume':self.pause,
                 'Picture in picture':self.picture,'Restart stream':self.restart,'Stream information':self.toggle_stats,
@@ -150,7 +156,7 @@ class Controls:
                 actions.update({'Next channel':lambda:self.step(1),'Channel back':lambda:self.step(-1),
                     'Volume up':lambda:self.adjust_volume(5),'Volume down':lambda:self.adjust_volume(-5)})
         if name not in actions:return False
-        if name=='Browse full screen':self.opening_code=code
+        if name in ('Browse full screen','Guide over video'):self.opening_code=code
         actions[name]();return True
 
     def seek(self,delta):

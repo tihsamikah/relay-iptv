@@ -1,0 +1,21 @@
+name: Arch Linux checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: archlinux:base
+    steps:
+      - name: Install build and test dependencies
+        run: pacman -Syu --noconfirm --needed base-devel python python-gobject python-cairo gtk4 gdk-pixbuf2 curl ffmpeg mpv libepoxy libsecret libnotify git systemd
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and run offline tests as an unprivileged user
+        run: |
+          useradd -m relaytest
+          cp -a . /home/relaytest/src
+          chown -R relaytest:relaytest /home/relaytest/src
+          runuser -u relaytest -- bash -ec 'cd ~/src && ./build.sh && python -m unittest discover -s tests'

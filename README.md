@@ -1,10 +1,27 @@
-# Relay IPTV v1.0.0 Stable
+# Relay IPTV v1.1.0
 
-Relay IPTV is a Linux desktop player for Arch Linux and CachyOS. Bring your own authorised M3U or Xtream Codes source. No subscriptions, channels or guide data are included.
+Relay IPTV is a Linux desktop player for Arch Linux and Arch-based distributions. Bring your own authorised M3U or Xtream Codes source. No subscriptions, channels or guide data are included.
 
-[Installation](#arch-linux-and-cachyos) · [Troubleshooting](HELP.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[Installation](#arch-linux-and-arch-based-distributions) · [Troubleshooting](HELP.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 Open **Relay IPTV** from the KDE application menu. Relay plays live HTTP(S) MPEG-TS channels in the main window. It uses libmpv for rendering, FFmpeg for timestamp correction and curl for the stream connection. It uses the first video track and passes through compatible audio and subtitle tracks. HLS playlists, DRM, catch-up and on-demand libraries are outside this version’s playback support.
+
+## Watching TV in 1.1
+
+- **Shift+G** opens the full guide over live TV. The current channel stays at the top of the current list. Search, change the time window or select a programme to see details. Tab to a programme row, move with the arrow keys and press Enter for details. Esc closes the overlay. B still opens the side guide in full screen and G keeps the library guide shortcut. Remap these under F1.
+- **Settings → Toolbar** controls the channel banner timeout, guide opacity and lower-half layout. Selecting the playing channel keeps its connection and buffer.
+- **Settings → Playback** includes optional smooth recovery. Choose Crossfade, Dim or Fade to black with a 100–1,000 ms fade and a minimum stall of 250–5,000 ms. Sound fade-in and a buffering label are separate options. A transition softens the jump after missing footage. It cannot recover the missing content.
+- **Prefer reliable approved alternatives** uses local playback history. Versions with at least 60 samples are ranked by playing samples divided by playing, stalled and failure counts. Unmeasured versions keep their slots. Manual order is the default. Every tune still checks the provider policy.
+- Press **I** for output drops, decoder drops, a combined rolling minute and the time and window state of the latest observation. Open **Drop history** for the latest 20 changes. **Reset drops** resets the on-screen counters without retuning or erasing channel history. The percentage estimates output drops using render updates and output drops. It cannot measure provider packet loss.
+- **Guide coverage → Gaps in next 6 hours** finds holes of five minutes or more, including a schedule that ends early. Review assignments before changing a station.
+- **Diagnostics → Playback quality → By provider** compares playing time against stalled time for channels with local history. Recording cards report interruptions and timing warnings observed while saving. These observations do not certify the recorded file.
+- **Settings → Desktop → Desktop media keys** enables local MPRIS media controls. Other applications on your desktop session can read the channel title and control playback. This is off by default. Relay opens no network control port.
+
+![Live TV guide overlay with a synthetic test channel](docs/guide.png)
+
+![Light theme recovery settings with visible switch tracks](docs/recovery.png)
+
+Both screenshots use generated test data. No channel subscription is included.
 
 ## Developer documentation
 
@@ -12,7 +29,7 @@ Start with the [architecture](ARCHITECTURE.md) or follow the [development guide]
 
 Relay IPTV is free software under the GNU General Public License, version 3 or any later version at your option (GPL-3.0-or-later). It comes without warranty. See [LICENSE](LICENSE). The Arch package places the developer guides under /usr/share/doc/relay-iptv and the licence under /usr/share/licenses/relay-iptv.
 
-## Using Relay IPTV 1.0
+## Everyday controls
 
 - Open **Settings → Playback → Subtitles and preferred languages**. Subtitles default to Off. Use **S** for a saved exception on the current channel. Choose **Use default** to undo an exception. Audio language order applies on the next tune. Track numbers can change between streams.
 - Press **I** for session statistics. Availability estimates the proportion of sampled time playing since the first picture, excluding pauses. Buffering and reconnects count as interruptions. A fresh channel starts a new session.
@@ -36,9 +53,11 @@ Relay IPTV is free software under the GNU General Public License, version 3 or a
 - **Settings → Health → Run application health check** inspects the local installation, hardware and playback state, connection policy, screensaver inhibition, database integrity, recording folder and latest built-in backup. No video stream is opened and the update row shows the last cached result.
 - **Diagnostics → Stability test** records local measurements for 1, 4, 8 or 24 hours. Export report saves numeric samples, peak usage, interruption and recovery counts, recognised event types and tool versions. It excludes credentials, URLs, channel names and raw command output.
 
-### Arch Linux and CachyOS
+### Arch Linux and Arch-based distributions
 
-Build with **makepkg -s** from the complete trusted source checkout as a regular user. The PKGBUILD uses the local files in that checkout. Install the resulting package with **sudo pacman -U ./relay-iptv-1.0.0-1-x86_64.pkg.tar.zst**. Launch **Relay IPTV** from KDE or run **relay-iptv**. For a per-user installation, keep using **./install.sh**. Choose one installation method to avoid duplicate desktop entries.
+Download the x86-64 package and matching SHA-256 file from [GitHub Releases](https://github.com/tihsamikah/relay-iptv/releases). Verify the package with `sha256sum -c relay-iptv-1.1.0-1-x86_64.pkg.tar.zst.sha256` in your download directory.
+
+To build locally, use **makepkg -s** from the complete trusted source checkout as a regular user. The PKGBUILD uses the local files in that checkout. Install the resulting package with **sudo pacman -U ./relay-iptv-1.1.0-1-x86_64.pkg.tar.zst**. Launch **Relay IPTV** from KDE or run **relay-iptv**. For a per-user installation, keep using **./install.sh**. Choose one installation method to avoid duplicate desktop entries.
 
 Quit Relay including its tray before maintenance. The per-user installer saves a verified copy of the app and databases in the Relay data directory. For Pacman, run **relay-iptv --backup** before upgrading and retain the previous package. A version change also triggers a database snapshot before first-launch migrations. Rollback directories contain private data. Keep them local.
 
