@@ -138,8 +138,25 @@ class Logos:
         img=Gtk.Image.new_from_pixbuf(pix);img.set_pixel_size(widget.img_size)
         widget.remove(widget.get_first_child());widget.append(img)
 
+def timeline_slots(shows,start,span):
+    """Give each visible interval one owner without trimming recording times."""
+    cursor=start
+    end=start+span
+    # Keep the earlier listing on overlaps. For simultaneous starts prefer
+    # descriptive names over numeric placeholders, then retain feed order.
+    for show in sorted(shows,key=lambda s:(s[1],s[0].strip().isdigit())):
+        left=max(cursor,show[1])
+        right=min(end,show[2])
+        if left<right:
+            yield left,right,show
+            cursor=right
+        if cursor>=end:break
+
+
 def timeline(start,shows=None,span=7200,details=None,stars=(),schedule=None,badges=None,*,light=False,overlay=False):
     header=shows is None
+    slots=list(timeline_slots(shows or (),start,span))
+    shows=[row for _,_,row in slots]
     area=Gtk.DrawingArea(hexpand=True,content_height=28 if header else 48)
     def fmt(t):return time.strftime('%H:%M',time.localtime(t))
     if details:
@@ -147,7 +164,7 @@ def timeline(start,shows=None,span=7200,details=None,stars=(),schedule=None,badg
             if ctrl.get_current_event_state()&(Gdk.ModifierType.CONTROL_MASK|Gdk.ModifierType.SHIFT_MASK):return
             ctrl.set_state(Gtk.EventSequenceState.CLAIMED)
             t=start+x*span/max(1,area.get_width())
-            entry=next((r for r in shows if r[1]<=t<r[2]),None)
+            entry=next((row for left,right,row in slots if left<=t<right),None)
             if ctrl.get_current_button()==3 and schedule and entry:schedule(entry)
             else:details(entry)
         gesture=Gtk.GestureClick(button=0)
@@ -190,10 +207,10 @@ def timeline(start,shows=None,span=7200,details=None,stars=(),schedule=None,badg
             x=(now-start)*width/span
             cr.set_source_rgb(*marker);cr.rectangle(x,0,3,height);cr.fill();return
         if not shows:text(10,14,width-14,'No listing  ·  Assign EPG',dim)
-        for index,(title,a,b,*meta) in enumerate(shows):
-            x=max(0,(a-start)*width/span);right=min(width,(b-start)*width/span)
+        for index,(left,stop,(title,a,b,*meta)) in enumerate(slots):
+            x=(left-start)*width/span;right=(stop-start)*width/span
             if right-x<2:continue
-            active=a<=now<b
+            active=left<=now<stop
             cat=meta[1].casefold() if len(meta)>1 else ''
             color=(.90,.92,.97) if light else (.15,.17,.23)
             for terms,pale,dark in [

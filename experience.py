@@ -28,13 +28,27 @@ class Drops:
         if any(delta):
             self.last=time.strftime('%H:%M:%S')+' · '+window
             self.events.appendleft(f'{self.last}   ·   output +{delta[0]}   ·   decoder +{delta[1]}')
-            self.recent.append((now,sum(delta)))
+            self.recent.append((now,*delta))
         while self.recent and now-self.recent[0][0]>=60:self.recent.popleft()
 
+    def minute_counts(self):
+        return sum(v for _,v,_ in self.recent),sum(v for _,_,v in self.recent)
+
     def values(self):
-        n=sum(v for _,v in self.recent)
-        streak='Sustained' if len(self.recent)>=3 and self.sample_time-self.recent[-3][0]<=4 else 'Isolated'
-        return [str(self.count[1]),str(n),self.last or '—',streak if n else 'Clear']
+        n=sum(self.minute_counts())
+        if not n:streak='Clear'
+        elif self.sample_time-self.recent[-1][0]>4:streak='Earlier'
+        elif len(self.recent)>=3 and self.sample_time-self.recent[-3][0]<=4:streak='Sustained'
+        else:streak='Isolated'
+        return [str(self.count[1]),str(n),self.last or '—',streak]
+
+
+def display_rate(win):
+    """Nominal refresh reported by the desktop, in millihertz."""
+    surface=win.get_surface()
+    monitor=win.get_display().get_monitor_at_surface(surface) if surface else None
+    rate=monitor.get_refresh_rate() if monitor else 0
+    return f'{rate/1000:.2f} Hz' if rate>0 else 'Unknown'
 
 
 def window_state(win):

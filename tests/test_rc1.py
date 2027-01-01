@@ -119,10 +119,15 @@ class UpgradeTests(unittest.TestCase):
             app.dialog.assert_not_called()
             app.write.assert_called_once_with('news_seen',release.VERSION)
 
-    def test_crumb_targets_only(self):
-        app=Mock(scope='sample')
-        for uri in ('library','provider','http://example.invalid'):
-            self.assertTrue(Providers.follow_crumb(app,None,uri))
+    def test_crumb_waits_for_gtk_to_finish_dispatching_the_link(self):
+        app=Mock(scope='sample',exiting=False)
+        with patch('providers.later') as pending:
+            for uri in ('library','provider','http://example.invalid'):
+                self.assertTrue(Providers.follow_crumb(app,None,uri))
+        app.choose_provider.assert_not_called()
+        self.assertEqual(pending.call_count,2)
+        for callback in pending.call_args_list:
+            callback.args[0]()
         self.assertEqual([c.args[0] for c in app.choose_provider.call_args_list],[None,'sample'])
 
 

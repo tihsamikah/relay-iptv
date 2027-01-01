@@ -3,8 +3,8 @@
 from pathlib import Path
 import os,re,subprocess,tempfile,shutil,shlex
 
-VERSION='1.1.0'
-DISPLAY='1.1'
+VERSION='1.1.1'
+DISPLAY='1.1.1'
 PROJECT='https://github.com/tihsamikah/relay-iptv'
 HERE=Path(__file__).resolve().parent
 

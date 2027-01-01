@@ -1,5 +1,11 @@
 # Relay IPTV changelog
 
+## 1.1.1
+
+- Click Library or a provider in the heading without crashing during navigation.
+- Overlapping guide entries now share a single timeline without stacked titles in Shift+G. Programme details and recordings retain the original times.
+- Drop history shows separate output and decoder totals for the last minute and the display refresh rate when available. Earlier drops are distinguished from ongoing drops.
+
 ## 1.1.0
 
 - Press Shift+G during playback to browse the full guide over live video. Esc closes it.

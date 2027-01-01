@@ -95,3 +95,38 @@ class LocalPreferences(TestCase):
         self.assertNotIn('secret',str(media.values()))
         self.assertEqual(media.values()['Volume'],0.)
         self.assertEqual(len(Gio.DBusNodeInfo.new_for_xml(BUS_XML).interfaces),2)
+
+
+class MaintenanceTests(TestCase):
+    def test_simultaneous_listings(self):
+        from widgets import timeline_slots
+        show=('Live sports',0,60,'details')
+        self.assertEqual(list(timeline_slots([('05',0,60),show],10,40)),[(10,50,show)])
+
+    def test_partial_overlap_preserves_recording_times(self):
+        from widgets import timeline_slots
+        first=('First',0,20)
+        second=('Next',15,35)
+        rows=[second,first,('Hidden',1,5),('Later',45,55)]
+        self.assertEqual(list(timeline_slots(rows,10,40)),
+                         [(10,20,first),(20,35,second),(45,50,rows[-1])])
+
+    def test_drop_history_expiry_by_source(self):
+        d=Drops()
+        d.sample(0,2,0,'Active')
+        d.sample(15,2,3,'Active')
+        self.assertEqual(d.minute_counts(),(2,3))
+        d.sample(60,2,3,'Active')
+        self.assertEqual(d.minute_counts(),(0,3))
+        self.assertEqual(d.values()[-1],'Earlier')
+        d.sample(75,2,3,'Active')
+        self.assertEqual(d.values()[-1],'Clear')
+
+    def test_nominal_refresh(self):
+        from experience import display_rate
+        win=Mock()
+        monitor=win.get_display.return_value.get_monitor_at_surface.return_value
+        monitor.get_refresh_rate.return_value=75000
+        self.assertEqual(display_rate(win),'75.00 Hz')
+        monitor.get_refresh_rate.return_value=0
+        self.assertEqual(display_rate(win),'Unknown')

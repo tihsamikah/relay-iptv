@@ -183,7 +183,11 @@ class Viewing:
 
     def drop_log(self):
         d,p=self.dialog('Frame drops',510,440)
-        p.append(Gtk.Label(label='Latest 20 samples with drops. Window focus is a clue, not a diagnosis. Output drops affect display and do not measure packet loss.',wrap=True,xalign=0))
+        from experience import display_rate
+        output,decoder=self.drops.minute_counts()
+        p.append(label(f'Last 60 s   ·   Output {output}   ·   Decoder {decoder}'))
+        p.append(label(f'Display at opening   ·   {display_rate(self.win)}'))
+        p.append(Gtk.Label(label='Latest 20 samples with drops. Window focus and display refresh rate are clues. Output drops do not measure packet loss.',wrap=True,xalign=0))
         body=box(True,7)
         for message in self.drops.events:body.append(label(message))
         if not self.drops.events:body.append(label('No drops observed since tune or reset.'))

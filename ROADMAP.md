@@ -1,6 +1,6 @@
 # Relay IPTV desktop roadmap
 
-**v1.1.0** is available for Arch Linux and Arch-based distributions with KDE Plasma on Wayland. Live playback still uses a single transport and a RAM-only packet cache.
+**v1.1.1** is available for Arch Linux and Arch-based distributions with KDE Plasma on Wayland. Live playback still uses a single transport and a RAM-only packet cache.
 
 ## Remaining validation for 1.0
 
@@ -227,6 +227,13 @@ These are planned checks. Record actual results and outstanding issues during RC
 - [ ] Activate the offline GitHub Actions checks in docs/arch-checks.yml.example with a workflow-authorised account.
 - [ ] Check transitions and audio sync with real sport and different hardware decoders.
 - [ ] Evaluate a maintained AUR package. The checkout PKGBUILD uses local files. An AUR recipe needs a pinned upstream archive, checksums, a source-directory build and clean chroot validation.
+
+## v1.1.1 — Navigation and guide fixes
+
+- [x] Defer breadcrumb navigation until GTK finishes handling the click.
+- [x] Align visible guide slots with mouse and keyboard selection for overlapping programmes.
+- [x] Separate recent output and decoder drops in Drop history and report the display refresh rate.
+- [ ] Compare the same channel in full screen and windowed mode at 50 and 59.94 fps on a 75 Hz display. Keep playback timing unchanged pending evidence.
 
 ## After v1.1
 

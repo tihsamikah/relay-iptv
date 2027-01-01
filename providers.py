@@ -51,7 +51,13 @@ class Providers:
 
     def follow_crumb(self,widget,uri):
         if uri in ('library','provider'):
-            self.choose_provider(self.scope if uri=='provider' else None)
+            # choose_provider replaces this label's markup. Keep the link alive
+            # until GTK finishes dispatching the click that activated it.
+            scope=self.scope
+            def navigate():
+                if not self.exiting and self.scope==scope:
+                    self.choose_provider(scope if uri=='provider' else None)
+            later(navigate)
         return True
 
     def choose_provider(self,ref):
